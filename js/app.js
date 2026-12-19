@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   const inhalt = $('inhalt'), blatt = $('blatt');
   const TAG = 86400000;
-  let seite = 'heute', offen = null, laedt = 0, laufend = null, blattArt = '';
+  let seite = 'heute', offen = null, bauen = false, mehrOffen = false, laedt = 0, laufend = null, blattArt = '';
 
   // Untere Leiste wie beim CAVEplanner: Linien-Symbol mit kleinem Wort, „Menü“ ganz rechts.
   const symbol = i => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${i}</svg>`;
@@ -75,15 +75,17 @@
   }
 
   function routine() {
-    const liste = [], ohne = [];
+    const stand = [];
     for (const url of D.routine) {
       const a = abo(url);
       if (!a) continue;
-      const f = folgenVon(a)[0];
-      if (f && !store.folge(f.key).gehoert && !archiviert(a, f) && store.jetzt() - f.datum < D.einstellungen.alter * 3600000) liste.push(f);
-      else ohne.push(a.titel);
+      const f = folgenVon(a)[0], z = f && store.folge(f.key);
+      // Warum spielt er heute nicht? Leer = er spielt.
+      const grund = !f ? 'leer' : z.gehoert ? 'gehoert' : z.arch ? 'weg'
+        : archiviert(a, f) || store.jetzt() - f.datum >= D.einstellungen.alter * 3600000 ? 'alt' : '';
+      stand.push({ a, f, grund });
     }
-    return { liste, ohne };
+    return { stand, liste: stand.filter(s => !s.grund).map(s => s.f) };
   }
 
   async function hole(a) {
@@ -256,20 +258,53 @@
   }
 
   const importKnoepfe = () => `<div class="knoepfe">
-      <button type="button" class="haupt" data-tun="zurSuche">🔍 ${esc(t('podcastsSuchen'))}</button>
-      ${window.STARTLISTE ? `<button type="button" class="haupt" data-tun="startliste">${esc(t('startliste'))}</button>` : ''}
-      <button type="button" data-tun="opml">${esc(t('opml'))}</button>
+      <button type="button" class="haupt breit" data-tun="zurSuche">🔍 ${esc(t('podcastsSuchen'))}</button>
+      ${window.STARTLISTE ? `<button type="button" class="haupt breit" data-tun="startliste">${esc(t('startliste'))}</button>` : ''}
     </div>
-    <form class="knoepfe" data-form="feed"><input type="url" name="url" required placeholder="https://…" aria-label="${esc(t('feedDazu'))}"><button>${esc(t('hinzu'))}</button></form>`;
+    <details class="mehr"${mehrOffen ? ' open' : ''}><summary>${esc(t('weitereWege'))}</summary>
+      <form class="knoepfe" data-form="feed"><input type="url" name="url" required placeholder="https://…" aria-label="${esc(t('feedDazu'))}"><button>${esc(t('hinzu'))}</button></form>
+      <div class="knoepfe"><button type="button" data-tun="opml">${esc(t('opml'))}</button></div>
+    </details>`;
+
+  const routineStand = s => t('stand_' + s.grund, { datum: s.f ? datum(s.f.datum) : '' });
+
+  function routineKarte() {
+    const r = routine();
+    const sek = r.liste.reduce((summe, f) => summe + f.dauer, 0);
+    const unter = r.liste.length ? t('routineInhalt', { n: r.liste.length, min: Math.round(sek / 60) }) : t('routineLeer');
+    if (!r.stand.length) return `<div class="karte"><strong>${esc(t('routine'))}</strong><p class="hinweis">${esc(t('routineKeine'))}</p>
+        <div class="knoepfe"><button type="button" class="haupt" data-tun="routineBauen">${esc(t('zusammenstellen'))}</button></div></div>`;
+    return `<button type="button" class="routine haupt" data-tun="routine"><strong>${esc(t('routineStart'))}</strong><small>${esc(unter)}</small></button>
+      <div class="karte">
+        <ol class="ablauf">${r.stand.map(s => `<li${s.grund ? ' class="aus"' : ''}><span class="titel">${esc(s.a.titel)}</span><span class="unter">${esc(routineStand(s))}</span></li>`).join('')}</ol>
+        <div class="knoepfe"><button type="button" data-tun="routineBauen">✎ ${esc(t('aendern'))}</button></div>
+      </div>`;
+  }
+
+  function seiteRoutine() {
+    const r = routine(), rest = D.abos.filter(a => !D.routine.includes(a.url));
+    const e = D.einstellungen;
+    const pfeil = (tun, zeichen, gesperrt) => `<button type="button" data-tun="${tun}" aria-label="${esc(t(tun))}"${gesperrt ? ' disabled' : ''}>${zeichen}</button>`;
+    return `<div class="knoepfe"><button type="button" data-tun="zu">${esc(t('zurueck'))}</button></div>
+      <h2>${esc(t('routine'))}</h2>
+      <p class="hinweis">${esc(t('routineHinweis'))}</p>
+      ${r.stand.map((s, i) => `<div class="zeile routinezeile${s.grund ? ' aus' : ''}" data-feed="${esc(s.a.url)}">
+          <span class="nr">${i + 1}</span>${bildHtml(store.cache[s.a.url]?.bild, s.a.titel)}
+          <div class="haupttext"><span class="titel">${esc(s.a.titel)}</span><span class="unter">${esc(routineStand(s))}</span>
+          <div class="chips">${pfeil('hoch', '↑', i === 0)}${pfeil('runter', '↓', i === r.stand.length - 1)}<button type="button" data-tun="raus">✕ ${esc(t('entfernen'))}</button></div></div></div>`).join('') || `<p class="hinweis">${esc(t('routineKeine'))}</p>`}
+      ${rest.length ? `<h2>${esc(t('nichtDabei'))}</h2>${rest.map(a => `<div class="zeile" data-feed="${esc(a.url)}">
+          ${bildHtml(store.cache[a.url]?.bild, a.titel)}<div class="haupttext"><span class="titel">${esc(a.titel)}</span></div>
+          <button type="button" class="haupt" data-tun="rein">＋ ${esc(t('aufnehmen'))}</button></div>`).join('')}` : ''}
+      ${!D.abos.length ? importKnoepfe() : ''}
+      <h2>${esc(t('alterTitel'))}</h2>
+      <div class="karte"><label>${esc(t('alterFrage'))}<select data-wahl="alter">${[24, 36, 48, 72].map(w => `<option value="${w}"${w == e.alter ? ' selected' : ''}>${esc(t('stunden', { n: w }))}</option>`).join('')}</select></label></div>`;
+  }
 
   function seiteHeute() {
+    if (bauen) return seiteRoutine();
     if (!D.abos.length) return `<div class="karte"><p>${esc(t('willkommen'))}</p>${importKnoepfe()}</div>`;
-    const r = routine();
-    const sek = r.liste.reduce((s, f) => s + f.dauer, 0);
-    const unter = r.liste.length ? t('routineInhalt', { n: r.liste.length, min: Math.round(sek / 60) }) : t('routineLeer');
     const liste = neue();
-    return `<button type="button" class="routine haupt" data-tun="routine"><strong>${esc(t('routineStart'))}</strong><small>${esc(unter)}</small></button>
-      ${!D.routine.length ? `<p class="hinweis">${esc(t('routineKeine'))}</p>` : r.ohne.length ? `<p class="hinweis">${esc(t('routineOhne', { namen: r.ohne.join(', ') }))}</p>` : ''}
+    return `${routineKarte()}
       <h2>${esc(t('neu'))}${laedt ? ' · ' + esc(t('laedt')) : ''}</h2>
       ${liste.map(f => folgeZeile(abo(f.feed), f)).join('') || `<p class="hinweis">${esc(t('nichtsNeu'))}</p>`}`;
   }
@@ -279,19 +314,19 @@
     offen = null;
     return `<div class="raster">${D.abos.map(a => `<button type="button" class="kachel" data-tun="oeffne" data-feed="${esc(a.url)}">
         ${bildHtml(store.cache[a.url]?.bild, a.titel)}<span>${esc(a.titel)}</span></button>`).join('')}</div>
-      <h2>${esc(t('feedDazu'))}</h2>${importKnoepfe()}`;
+      <h2>${esc(t('podcastsDazu'))}</h2>${importKnoepfe()}`;
   }
 
   function seitePodcast(a) {
     const alle = folgenVon(a);
     const sichtbar = alle.filter(f => !archiviert(a, f)), weg = alle.filter(f => archiviert(a, f));
-    const inR = D.routine.includes(a.url);
+    const platz = D.routine.indexOf(a.url), inR = platz >= 0;
     return `<div class="knoepfe"><button type="button" data-tun="zu">${esc(t('zurueck'))}</button></div>
       <div class="zeile">${bildHtml(store.cache[a.url]?.bild, a.titel)}<strong>${esc(a.titel)}</strong></div>
       <div class="karte" data-feed="${esc(a.url)}">
         <label>${esc(t('inRoutine'))}<input type="checkbox" data-wahl="routine"${inR ? ' checked' : ''}></label>
-        ${inR ? `<div class="knoepfe"><button type="button" data-tun="hoch">↑ ${esc(t('hoeher'))}</button><button type="button" data-tun="runter">↓ ${esc(t('tiefer'))}</button></div>` : ''}
-        <label>${esc(t('regel'))}<select data-wahl="regel">${['news', 'normal', 'serie'].map(r => `<option value="${r}"${a.regel === r ? ' selected' : ''}>${esc(t('regel_' + r))}</option>`).join('')}</select></label>
+        ${inR ? `<div class="platz"><span class="unter">${esc(t('platz', { n: platz + 1, m: D.routine.length }))}</span><button type="button" data-tun="routineBauen">${esc(t('reihenfolge'))}</button></div>` : ''}
+        <label class="untereinander">${esc(t('regel'))}<select data-wahl="regel">${['news', 'normal', 'serie'].map(r => `<option value="${r}"${a.regel === r ? ' selected' : ''}>${esc(t('regel_' + r))}</option>`).join('')}</select></label>
         <label>${esc(t('autoLaden'))}<input type="checkbox" data-wahl="auto"${a.auto ? ' checked' : ''}></label>
         <div class="knoepfe"><button type="button" data-tun="weg">${esc(t('abbestellen'))}</button></div>
       </div>
@@ -310,7 +345,6 @@
       <h2>${esc(t('einstellungen'))}</h2>
       <div class="karte">
         <label>${esc(t('tempo'))}${wahl('tempo', [0.8, 1, 1.2, 1.4, 1.6, 2], e.tempo, w => w + '×')}</label>
-        <label>${esc(t('alter'))}${wahl('alter', [24, 36, 48, 72], e.alter, w => t('stunden', { n: w }))}</label>
       </div>
       <div class="karte"><strong>${esc(t('herunterladenTitel'))}</strong>
         <p class="hinweis">${esc(e.vermittler ? t('cfVerbunden', { adresse: e.vermittler.adresse }) : t('cfNicht'))}</p>
@@ -391,7 +425,7 @@
   let tipps = 0, tippUhr;
   document.addEventListener('click', e => {
     const nav = e.target.closest('[data-seite]');
-    if (nav) { seite = nav.dataset.seite; offen = null; zeichne(); scrollTo(0, 0); return; }
+    if (nav) { seite = nav.dataset.seite; offen = null; bauen = false; zeichne(); scrollTo(0, 0); return; }
     const k = e.target.closest('[data-tun]');
     if (!k) return;
     const tun = k.dataset.tun;
@@ -411,11 +445,14 @@
     else if (tun === 'holen' && f) { store.setzeFolge(f.key, { arch: false }); zeichne(); }
     else if (tun === 'routine') starteRoutine();
     else if (tun === 'oeffne') { offen = a.url; zeichne(); scrollTo(0, 0); }
-    else if (tun === 'zu') { offen = null; zeichne(); }
+    else if (tun === 'zu') { offen = null; bauen = false; zeichne(); scrollTo(0, 0); }
+    else if (tun === 'routineBauen') { seite = 'heute'; offen = null; bauen = true; zeichne(); scrollTo(0, 0); }
+    else if (tun === 'rein' && a) { D.routine.push(a.url); store.sichern('routine'); zeichne(); }
+    else if (tun === 'raus' && a) { D.routine = D.routine.filter(u => u !== a.url); store.sichern('routine'); zeichne(); }
     else if (tun === 'hoch' || tun === 'runter') {
       const i = D.routine.indexOf(a.url), j = i + (tun === 'hoch' ? -1 : 1);
       if (j >= 0 && j < D.routine.length) { [D.routine[i], D.routine[j]] = [D.routine[j], D.routine[i]]; store.sichern('routine'); }
-      melde(D.routine.map((u, n) => `${n + 1}. ${abo(u)?.titel}`).join('  '));
+      zeichne();
     } else if (tun === 'weg') {
       if (!k.dataset.sicher) { k.dataset.sicher = '1'; k.textContent = t('abbestellenFrage'); return; }
       D.abos.splice(D.abos.indexOf(a), 1);
@@ -424,7 +461,7 @@
       store.sichern('abos', 'routine', 'cache');
       offen = null; zeichne();
     } else if (tun === 'startliste') viele(window.STARTLISTE);
-    else if (tun === 'zurSuche') { seite = 'suche'; offen = null; zeichne(); inhalt.querySelector('input[type=search]')?.focus(); }
+    else if (tun === 'zurSuche') { seite = 'suche'; offen = null; bauen = false; zeichne(); inhalt.querySelector('input[type=search]')?.focus(); }
     else if (tun === 'abonnieren') ausSuche(fund.treffer[k.dataset.treffer]);
     else if (tun === 'trefferRoutine') {
       const url = fund.treffer[k.dataset.treffer].feed;
@@ -478,6 +515,9 @@
     e.target.blur();
     zeichne();
   });
+
+  // Aufgeklappte „Weitere Wege“ bleiben offen, auch wenn die Seite neu gezeichnet wird.
+  document.addEventListener('toggle', e => { if (e.target.classList?.contains('mehr')) mehrOffen = e.target.open; }, true);
 
   document.addEventListener('submit', async e => {
     if (e.target.dataset.form === 'suche') {

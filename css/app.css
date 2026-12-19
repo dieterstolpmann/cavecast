@@ -85,6 +85,20 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: v
   border: 0; border-radius: 0; background: transparent; padding: 4px 2px; font-size: .7rem; color: var(--text-secondary); }
 #nav button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #nav button[aria-current=page] { color: #3AE8FF; font-weight: 700; box-shadow: inset 0 3px 0 #3AE8FF; }
+.breit { width: 100%; }
+.ablauf { margin: 0; padding-left: 22px; }
+.ablauf li { margin-bottom: 8px; }
+.ablauf li::marker { color: #3AE8FF; font-weight: 700; }
+.ablauf span { display: block; }
+.ablauf .titel { font-weight: 600; }
+.ablauf .unter, .platz .unter { font-size: 12px; color: var(--text-secondary); }
+.ablauf .aus .titel { font-weight: 400; color: var(--text-secondary); }
+.routinezeile .nr { flex: none; width: 18px; text-align: center; font-weight: 800; color: #3AE8FF; }
+.routinezeile.aus .titel { color: var(--text-secondary); }
+.chips button:disabled { opacity: .35; }
+.platz { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 6px; }
+.karte label.untereinander { flex-direction: column; align-items: stretch; gap: 4px; }
+.mehr summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--text-secondary); font-size: 13px; }
 .appkarte { display: flex; gap: 12px; align-items: center; margin: 12px 0 0; }
 .appkarte img { width: 56px; height: 56px; border-radius: 14px; }
 .appkarte strong { display: block; font-size: 1.2rem; }
