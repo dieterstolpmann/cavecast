@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>CAVEcast</title>
+  <meta name="theme-color" content="#120E24">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="img/icon-192.png">
+  <link rel="apple-touch-icon" href="img/icon-192.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div id="splash" class="splash" role="status">
+    <img class="splash-bild" src="img/splash.jpg" alt="CAVEcast – Custom Audio &amp; Video Experience" width="960" height="1200" draggable="false">
+    <p class="splash-zweck" data-text="splashZweck">Deine Podcasts und Videocasts: Morgenroutine, Archiv und Cast auf deine Lautsprecher.</p>
+    <div class="splash-hold" aria-hidden="true">
+      <svg viewBox="0 0 48 48" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 24C6 13 14 5 24 5s18 8 18 19"/><path d="M11 24c0-8 5-14 13-14s13 6 13 14c0 6-1 10-3 14"/>
+        <path d="M16 38c1-3 2-6 2-10 0-4 2-7 6-7s6 3 6 7c0 5-1 9-3 13"/><path d="M22 44c1-3 2-6 2-10 0-2-.2-4-.2-5"/>
+        <path d="M11 33c0 3-.5 5-1.5 8"/><path d="M6 30c0 4-.5 7-1.5 10"/>
+      </svg>
+      <span data-text="splashHold">Hold</span>
+    </div>
+    <p class="splash-fuss"><span data-text="splashFuss">2026 by Dieter Stolpmann with Claude Code</span> · <span id="splashVersion"></span></p>
+  </div>
+  <div id="testbalken" hidden></div>
+  <header>
+    <img id="logo" alt="" hidden>
+    <h1 id="appname"></h1>
+    <google-cast-launcher id="castknopf" hidden></google-cast-launcher>
+    <button id="neuladen" class="rund" type="button">⟳</button>
+  </header>
+
+  <main id="inhalt"></main>
+
+  <div id="unten">
+    <div id="meldung" hidden></div>
+    <div id="leiste" hidden>
+      <button id="leisteInfo" type="button"><span id="leisteTitel"></span><span id="leisteSub"></span></button>
+      <button id="leisteSpiel" class="rund" type="button"></button>
+      <button id="leisteWeiter" class="rund" type="button">⏭</button>
+    </div>
+    <nav id="nav"></nav>
+  </div>
+
+  <dialog id="blatt"></dialog>
+  <dialog id="assistent"></dialog>
+  <audio id="ton" preload="metadata"></audio>
+  <input id="opml" type="file" accept=".opml,.xml,text/xml" hidden>
+
+  <script src="js/marke.js"></script>
+  <script src="lang/de.js"></script>
+  <script src="lang/en.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/splash.js"></script>
+  <script src="js/feeds.js"></script>
+  <script src="js/downloads.js"></script>
+  <script src="js/assistent.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/cast.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

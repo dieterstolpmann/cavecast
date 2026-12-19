@@ -1,0 +1,430 @@
+// Oberfläche.
+(function () {
+  const D = store.daten;
+  const $ = id => document.getElementById(id);
+  const inhalt = $('inhalt'), blatt = $('blatt');
+  const TAG = 86400000;
+  let seite = 'heute', offen = null, laedt = 0, laufend = null, blattArt = '';
+
+  const t = (k, werte = {}) => {
+    let s = SPRACHEN[D.einstellungen.sprache]?.[k] ?? SPRACHEN.de[k] ?? k;
+    for (const [n, w] of Object.entries(werte)) s = s.replace('{' + n + '}', w);
+    return s;
+  };
+  // Alles aus Feeds ist fremder Text und wird vor dem Anzeigen entschärft.
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, z => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[z]));
+  const datum = ms => ms ? new Date(ms).toLocaleDateString(t('_ort'), { weekday: 'short', day: '2-digit', month: '2-digit' }) : '';
+  const minuten = s => s ? t('minuten', { n: Math.max(1, Math.round(s / 60)) }) : '';
+  const uhr = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
+  const bildHtml = (url, name, klasse = 'bild') => url
+    ? `<img class="${klasse}" src="${esc(url)}" alt="" loading="lazy" data-ersatz="${esc(name.slice(0, 1))}">`
+    : `<span class="${klasse}">${esc(name.slice(0, 1))}</span>`;
+  document.addEventListener('error', e => {
+    const b = e.target;
+    if (b.tagName === 'IMG' && b.dataset.ersatz !== undefined) {
+      const s = document.createElement('span');
+      s.className = b.className;
+      s.textContent = b.dataset.ersatz;
+      b.replaceWith(s);
+    }
+  }, true);
+
+  let meldeUhr;
+  function melde(text) {
+    $('meldung').textContent = text;
+    $('meldung').hidden = false;
+    clearTimeout(meldeUhr);
+    meldeUhr = setTimeout(() => { $('meldung').hidden = true; }, 4000);
+  }
+
+  // ---- Daten ----
+  const abo = url => D.abos.find(a => a.url === url);
+
+  function folgenVon(a) {
+    const c = store.cache[a.url];
+    return (c?.folgen || []).map((f, i) => Object.assign({}, f, {
+      key: a.url + '|' + f.guid, feed: a.url, podcast: a.titel, bild: f.bild || c.bild, nr: i
+    }));
+  }
+
+  function archiviert(a, f) {
+    const z = store.folge(f.key);
+    if (z.arch !== undefined) return z.arch;
+    if (a.regel === 'news') return f.nr > 0 || !!z.gehoert || store.jetzt() - f.datum > 2 * TAG;
+    if (a.regel === 'normal') return !!z.gehoert || store.jetzt() - f.datum > 14 * TAG;
+    return !!z.gehoert;
+  }
+
+  function neue() {
+    return D.abos.flatMap(a => folgenVon(a)
+      .filter(f => !archiviert(a, f))
+      .slice(0, 3))
+      .sort((x, y) => y.datum - x.datum);
+  }
+
+  function routine() {
+    const liste = [], ohne = [];
+    for (const url of D.routine) {
+      const a = abo(url);
+      if (!a) continue;
+      const f = folgenVon(a)[0];
+      if (f && !store.folge(f.key).gehoert && !archiviert(a, f) && store.jetzt() - f.datum < D.einstellungen.alter * 3600000) liste.push(f);
+      else ohne.push(a.titel);
+    }
+    return { liste, ohne };
+  }
+
+  async function hole(a) {
+    const feed = await feeds.lade(a.url);
+    await downloads.bereit;
+    // Früher gesehene Folgen bleiben (Archiv!), auch wenn sie nicht mehr unter den neuesten im Feed sind.
+    const dabei = new Set(feed.folgen.map(f => f.guid));
+    const frueher = (store.cache[a.url]?.folgen || []).filter(f => !dabei.has(f.guid)).map(f => Object.assign({}, f, { text: '' }));
+    feed.folgen = feed.folgen.concat(frueher).sort((x, y) => y.datum - x.datum)
+      .filter((f, i) => i < 200 || downloads.hat(a.url + '|' + f.guid));
+    store.cache[a.url] = feed;
+    a.titel = feed.titel || a.titel;
+    store.sichern('cache', 'abos');
+    return feed;
+  }
+
+  function aktualisiere(erzwingen) {
+    if (laufend) return laufend;
+    const faellig = D.abos.filter(a => erzwingen || Date.now() - (store.cache[a.url]?.geholt || 0) > 15 * 60000);
+    laedt += faellig.length;
+    zeichne();
+    if (!faellig.length) return Promise.resolve();
+    return laufend = Promise.all(faellig.map(a => hole(a)
+      .catch(() => melde(t('ladeFehler', { name: a.titel })))
+      .finally(() => { laedt--; zeichne(); })))
+      .finally(() => { laufend = null; autoLaden(); });
+  }
+
+  // Erst fertig laden (höchstens 10 s), sonst käme morgens die Ausgabe von gestern.
+  async function starteRoutine() {
+    if (laufend) {
+      melde(t('laedt'));
+      await Promise.race([laufend, new Promise(r => setTimeout(r, 10000))]);
+    }
+    const r = routine();
+    if (r.liste.length) player.spiele(r.liste); else melde(t('routineLeer'));
+  }
+
+  async function abonniere(url, vorgabe = {}) {
+    if (abo(url)) return false;
+    const a = { url, titel: url, regel: vorgabe.regel || 'normal', ts: Date.now() };
+    D.abos.push(a);
+    try {
+      const feed = await hole(a);
+      if (!vorgabe.regel && feed.nachrichten) a.regel = 'news';
+      const rein = vorgabe.routine ?? (!('routine' in vorgabe) && feed.nachrichten);
+      if (rein) D.routine.push(url);
+      store.sichern('abos', 'routine');
+      return true;
+    } catch {
+      D.abos.splice(D.abos.indexOf(a), 1);
+      store.sichern('abos');
+      melde(t('ladeFehler', { name: url }));
+      return false;
+    }
+  }
+
+  async function viele(eintraege) {
+    melde(t('laedt'));
+    // Nacheinander, damit die Reihenfolge der Liste auch die der Routine wird.
+    let n = 0;
+    for (const e of eintraege) { if (await abonniere(e.url, e)) n++; zeichne(); }
+    melde(t('importiert', { n }));
+  }
+
+  // ---- Seiten ----
+  function ladeKnopf(f) {
+    if (downloads.laedt(f.key)) return `<button type="button" disabled>⏳ ${esc(t('laedtKurz'))}</button>`;
+    return downloads.hat(f.key)
+      ? `<button type="button" class="da" data-tun="entfernen">✔ ${esc(t('geladen'))}</button>`
+      : `<button type="button" data-tun="laden">⬇ ${esc(t('herunterladen'))}</button>`;
+  }
+
+  // ---- Herunterladen ----
+  async function ladeFolge(a, f, ohneFenster, beiNein) {
+    try {
+      await downloads.lade(f, archiviert(a, f));
+    } catch (fehler) {
+      if (!fehler.gesperrt) return melde(t('ladeFehler', { name: f.titel }));
+      if (ohneFenster) return melde(t('autoGesperrt', { name: a.titel }));
+      assistent.zeige(() => ladeFolge(a, f), () => { beiNein?.(); zeichne(); });
+    }
+  }
+
+  // Archiv heißt: Datei weg, Eintrag bleibt.
+  function raeumeAuf() {
+    for (const [key, eintrag] of downloads.eintraege()) {
+      const a = abo(eintrag.feed);
+      if (!a) { downloads.loesche(key); continue; }
+      const f = folgenVon(a).find(x => x.key === key);
+      if (f && !eintrag.war && archiviert(a, f) && !(player.aktuell()?.key === key && !player.ton.paused)) downloads.loesche(key);
+    }
+  }
+
+  const neuesteOffene = a => folgenVon(a).find(f => !archiviert(a, f) && !store.folge(f.key).gehoert);
+
+  async function autoLaden() {
+    await downloads.bereit;
+    raeumeAuf();
+    for (const a of D.abos) {
+      const f = a.auto && neuesteOffene(a);
+      if (f) await ladeFolge(a, f, true);
+    }
+  }
+
+  function folgeZeile(a, f, mitBild = true) {
+    const z = store.folge(f.key), weg = archiviert(a, f);
+    const info = [mitBild ? a.titel : '', datum(f.datum), minuten(f.dauer), z.gehoert ? t('gehoert') : (z.pos ? uhr(z.pos) : '')].filter(Boolean).join(' · ');
+    return `<div class="zeile${z.gehoert ? ' gehoert' : ''}" data-key="${esc(f.key)}" data-feed="${esc(a.url)}">
+      ${mitBild ? bildHtml(f.bild, a.titel) : ''}
+      <div class="haupttext"><button type="button" class="mitte" data-tun="info"><span class="titel">${esc(f.titel)}</span><span class="unter">${f.typ.startsWith('video') ? `<span class="video">${esc(t('video'))}</span> ` : ''}${esc(info)}</span></button>
+      <div class="chips">${ladeKnopf(f)}<button type="button" data-tun="${weg ? 'holen' : 'archiv'}">${weg ? '↺ ' + esc(t('zurueckholen')) : '✓ ' + esc(t('archivieren'))}</button></div></div>
+      <button type="button" class="rund haupt" data-tun="spiel" aria-label="${esc(t('abspielen'))}">▶</button>
+    </div>`;
+  }
+
+  const importKnoepfe = () => `<div class="knoepfe">
+      ${window.STARTLISTE ? `<button type="button" class="haupt" data-tun="startliste">${esc(t('startliste'))}</button>` : ''}
+      <button type="button" data-tun="opml">${esc(t('opml'))}</button>
+    </div>
+    <form class="knoepfe" data-form="feed"><input type="url" name="url" required placeholder="https://…" aria-label="${esc(t('feedDazu'))}"><button>${esc(t('hinzu'))}</button></form>`;
+
+  function seiteHeute() {
+    if (!D.abos.length) return `<div class="karte"><p>${esc(t('willkommen'))}</p>${importKnoepfe()}</div>`;
+    const r = routine();
+    const sek = r.liste.reduce((s, f) => s + f.dauer, 0);
+    const unter = r.liste.length ? t('routineInhalt', { n: r.liste.length, min: Math.round(sek / 60) }) : t('routineLeer');
+    const liste = neue();
+    return `<button type="button" class="routine haupt" data-tun="routine"><strong>${esc(t('routineStart'))}</strong><small>${esc(unter)}</small></button>
+      ${!D.routine.length ? `<p class="hinweis">${esc(t('routineKeine'))}</p>` : r.ohne.length ? `<p class="hinweis">${esc(t('routineOhne', { namen: r.ohne.join(', ') }))}</p>` : ''}
+      <h2>${esc(t('neu'))}${laedt ? ' · ' + esc(t('laedt')) : ''}</h2>
+      ${liste.map(f => folgeZeile(abo(f.feed), f)).join('') || `<p class="hinweis">${esc(t('nichtsNeu'))}</p>`}`;
+  }
+
+  function seiteAbos() {
+    if (offen && abo(offen)) return seitePodcast(abo(offen));
+    offen = null;
+    return `<div class="raster">${D.abos.map(a => `<button type="button" class="kachel" data-tun="oeffne" data-feed="${esc(a.url)}">
+        ${bildHtml(store.cache[a.url]?.bild, a.titel)}<span>${esc(a.titel)}</span></button>`).join('')}</div>
+      <h2>${esc(t('feedDazu'))}</h2>${importKnoepfe()}`;
+  }
+
+  function seitePodcast(a) {
+    const alle = folgenVon(a);
+    const sichtbar = alle.filter(f => !archiviert(a, f)), weg = alle.filter(f => archiviert(a, f));
+    const inR = D.routine.includes(a.url);
+    return `<div class="knoepfe"><button type="button" data-tun="zu">${esc(t('zurueck'))}</button></div>
+      <div class="zeile">${bildHtml(store.cache[a.url]?.bild, a.titel)}<strong>${esc(a.titel)}</strong></div>
+      <div class="karte" data-feed="${esc(a.url)}">
+        <label>${esc(t('inRoutine'))}<input type="checkbox" data-wahl="routine"${inR ? ' checked' : ''}></label>
+        ${inR ? `<div class="knoepfe"><button type="button" data-tun="hoch">↑ ${esc(t('hoeher'))}</button><button type="button" data-tun="runter">↓ ${esc(t('tiefer'))}</button></div>` : ''}
+        <label>${esc(t('regel'))}<select data-wahl="regel">${['news', 'normal', 'serie'].map(r => `<option value="${r}"${a.regel === r ? ' selected' : ''}>${esc(t('regel_' + r))}</option>`).join('')}</select></label>
+        <label>${esc(t('autoLaden'))}<input type="checkbox" data-wahl="auto"${a.auto ? ' checked' : ''}></label>
+        <div class="knoepfe"><button type="button" data-tun="weg">${esc(t('abbestellen'))}</button></div>
+      </div>
+      <h2>${esc(t('neu'))}</h2>${sichtbar.map(f => folgeZeile(a, f, false)).join('') || `<p class="hinweis">${esc(t('nichtsNeu'))}</p>`}
+      ${weg.length ? `<h2>${esc(t('archiv'))}</h2>${weg.map(f => folgeZeile(a, f, false)).join('')}` : ''}`;
+  }
+
+  function seiteEinstellungen() {
+    const e = D.einstellungen;
+    const wahl = (name, werte, ist, text) => `<select data-wahl="${name}">${werte.map(w => `<option value="${w}"${w == ist ? ' selected' : ''}>${esc(text(w))}</option>`).join('')}</select>`;
+    return `<div class="karte">
+        <label>${esc(t('sprache'))}${wahl('sprache', Object.keys(SPRACHEN), e.sprache, s => SPRACHEN[s]._name)}</label>
+        <label>${esc(t('tempo'))}${wahl('tempo', [0.8, 1, 1.2, 1.4, 1.6, 2], e.tempo, w => w + '×')}</label>
+        <label>${esc(t('alter'))}${wahl('alter', [24, 36, 48, 72], e.alter, w => t('stunden', { n: w }))}</label>
+      </div>
+      <div class="karte"><strong>${esc(t('herunterladenTitel'))}</strong>
+        <p class="hinweis">${esc(e.vermittler ? t('cfVerbunden', { adresse: e.vermittler.adresse }) : t('cfNicht'))}</p>
+        <div class="knoepfe">${e.vermittler
+          ? `<button type="button" data-tun="einladung">${esc(t('cfEinladung'))}</button><button type="button" data-tun="trennen">${esc(t('cfTrennen'))}</button>`
+          : `<button type="button" data-tun="cloudflare">${esc(t('cfJa'))}</button>`}</div>
+        <p class="hinweis">${esc(t('speicher', { n: downloads.eintraege().length, mb: Math.round(downloads.groesse() / 1048576) }))}</p>
+        ${downloads.eintraege().length ? `<div class="knoepfe"><button type="button" data-tun="allesweg">${esc(t('allesLoeschen'))}</button></div>` : ''}
+      </div>
+      ${store.test ? `<div class="karte"><strong>${esc(t('testmodus'))}</strong>
+        <p class="hinweis">${esc(t('testUhr', { zeit: new Date(store.jetzt()).toLocaleString(t('_ort')) }))}</p>
+        <div class="knoepfe"><button type="button" data-tun="morgen">${esc(t('testMorgen'))}</button><button type="button" data-tun="fake">${esc(t('testFolge'))}</button>
+        <button type="button" data-tun="testloeschen">${esc(t('testReset'))}</button><button type="button" data-tun="testaus">${esc(t('testAus'))}</button></div></div>` : ''}
+      <p class="hinweis" data-tun="version">${esc(t('version', { v: MARKE.version }))}</p>`;
+  }
+
+  function zeichne() {
+    document.documentElement.lang = D.einstellungen.sprache;
+    $('testbalken').hidden = !store.test;
+    $('testbalken').textContent = t('test');
+    $('nav').innerHTML = ['heute', 'abos', 'einstellungen'].map(s => `<button type="button" data-seite="${s}"${s === seite ? ' aria-current="page"' : ''}>${esc(t(s))}</button>`).join('');
+    zeichneLeiste();
+    // Nicht neu zeichnen, während jemand tippt oder wählt.
+    const fokus = document.activeElement;
+    if (fokus && inhalt.contains(fokus) && (fokus.type === 'url' && fokus.value || fokus.tagName === 'SELECT')) return;
+    inhalt.innerHTML = seite === 'heute' ? seiteHeute() : seite === 'abos' ? seiteAbos() : seiteEinstellungen();
+  }
+
+  // ---- Leiste und Player-Blatt ----
+  const laeuft = () => cast_.aktiv() ? cast_.laeuft() : !player.ton.paused;
+
+  function zeichneLeiste() {
+    const f = player.aktuell();
+    $('leiste').hidden = !f;
+    if (!f) return;
+    $('leisteTitel').textContent = f.titel;
+    $('leisteSub').textContent = f.podcast + (player.reihe().length > 1 ? ` · ${player.nr() + 1}/${player.reihe().length}` : '');
+    $('leisteSpiel').textContent = laeuft() ? '⏸' : '▶';
+    if (blatt.open && blattArt === 'player') zeigePlayer();
+  }
+
+  function zeigePlayer() {
+    const f = player.aktuell();
+    if (!f) return;
+    blattArt = 'player';
+    blatt.innerHTML = `${bildHtml(f.bild, f.podcast, 'bild gross')}
+      <h3>${esc(f.titel)}</h3><p class="hinweis">${esc(f.podcast)}</p>
+      <input id="schieber" type="range" min="0" max="1000" value="0" aria-label="Position"><div class="zeiten"><span id="jetztZeit"></span><span id="ganzZeit"></span></div>
+      <div class="steuer"><button type="button" class="rund" data-tun="vor1">⏮</button><button type="button" class="rund" data-tun="m15">−15</button>
+        <button type="button" class="rund haupt" data-tun="um">${laeuft() ? '⏸' : '▶'}</button>
+        <button type="button" class="rund" data-tun="p30">+30</button><button type="button" class="rund" data-tun="nach1">⏭</button></div>
+      <p class="text">${esc(f.text)}</p>
+      <div class="knoepfe"><button type="button" data-tun="schliessen">${esc(t('schliessen'))}</button></div>`;
+    zeichneZeit();
+  }
+
+  function zeichneZeit() {
+    if (!blatt.open || blattArt !== 'player' || !$('schieber')) return;
+    const ton = player.ton, ganz = ton.duration || player.aktuell()?.dauer || 0;
+    if (document.activeElement !== $('schieber')) $('schieber').value = ganz ? ton.currentTime / ganz * 1000 : 0;
+    $('jetztZeit').textContent = uhr(ton.currentTime);
+    $('ganzZeit').textContent = uhr(ganz);
+    $('schieber').style.setProperty('--fuell', (ganz ? ton.currentTime / ganz * 100 : 0) + '%');
+  }
+
+  function zeigeFolge(a, f) {
+    blattArt = 'folge';
+    blatt.innerHTML = `${bildHtml(f.bild, a.titel, 'bild gross')}<h3>${esc(f.titel)}</h3>
+      <p class="hinweis">${esc([a.titel, datum(f.datum), minuten(f.dauer)].filter(Boolean).join(' · '))}</p>
+      <p class="text">${esc(f.text)}</p><div class="knoepfe"><button type="button" data-tun="schliessen">${esc(t('schliessen'))}</button></div>`;
+    blatt.showModal();
+  }
+
+  // ---- Bedienung ----
+  let tipps = 0, tippUhr;
+  document.addEventListener('click', e => {
+    const nav = e.target.closest('[data-seite]');
+    if (nav) { seite = nav.dataset.seite; offen = null; zeichne(); scrollTo(0, 0); return; }
+    const k = e.target.closest('[data-tun]');
+    if (!k) return;
+    const tun = k.dataset.tun;
+    const zeile = k.closest('[data-feed]');
+    const a = zeile && abo(zeile.dataset.feed);
+    const f = a && zeile.dataset.key && folgenVon(a).find(x => x.key === zeile.dataset.key);
+
+    if (tun === 'spiel' && f) player.spiele([f]);
+    else if (tun === 'info' && f) zeigeFolge(a, f);
+    else if (tun === 'archiv' && f) { store.setzeFolge(f.key, { arch: true }); downloads.loesche(f.key); zeichne(); }
+    else if (tun === 'laden' && f) ladeFolge(a, f);
+    else if (tun === 'entfernen' && f) downloads.loesche(f.key);
+    else if (tun === 'cloudflare') assistent.zeige(() => zeichne());
+    else if (tun === 'trennen') { delete D.einstellungen.vermittler; store.sichern('einstellungen'); zeichne(); }
+    else if (tun === 'einladung') navigator.clipboard.writeText(assistent.einladungslink()).then(() => melde(t('cfEinladungOk')), () => melde(t('cfKopierFehler')));
+    else if (tun === 'allesweg') downloads.alleLoeschen();
+    else if (tun === 'holen' && f) { store.setzeFolge(f.key, { arch: false }); zeichne(); }
+    else if (tun === 'routine') starteRoutine();
+    else if (tun === 'oeffne') { offen = a.url; zeichne(); scrollTo(0, 0); }
+    else if (tun === 'zu') { offen = null; zeichne(); }
+    else if (tun === 'hoch' || tun === 'runter') {
+      const i = D.routine.indexOf(a.url), j = i + (tun === 'hoch' ? -1 : 1);
+      if (j >= 0 && j < D.routine.length) { [D.routine[i], D.routine[j]] = [D.routine[j], D.routine[i]]; store.sichern('routine'); }
+      melde(D.routine.map((u, n) => `${n + 1}. ${abo(u)?.titel}`).join('  '));
+    } else if (tun === 'weg') {
+      if (!k.dataset.sicher) { k.dataset.sicher = '1'; k.textContent = t('abbestellenFrage'); return; }
+      D.abos.splice(D.abos.indexOf(a), 1);
+      D.routine = D.routine.filter(u => u !== a.url);
+      delete store.cache[a.url];
+      store.sichern('abos', 'routine', 'cache');
+      offen = null; zeichne();
+    } else if (tun === 'startliste') viele(window.STARTLISTE);
+    else if (tun === 'opml') $('opml').click();
+    else if (tun === 'um') player.umschalten();
+    else if (tun === 'm15') player.springe(-15);
+    else if (tun === 'p30') player.springe(30);
+    else if (tun === 'vor1') player.zurueck();
+    else if (tun === 'nach1') player.weiter();
+    else if (tun === 'schliessen') blatt.close();
+    else if (tun === 'version') {
+      clearTimeout(tippUhr);
+      tippUhr = setTimeout(() => { tipps = 0; }, 2000);
+      if (++tipps >= 7 && !store.test) { localStorage.setItem('pp.testmodus', '1'); location.reload(); }
+    } else if (tun === 'morgen') { D.versatz += TAG; store.sichern('versatz'); zeichne(); }
+    else if (tun === 'fake') {
+      const c = D.abos[0] && store.cache[D.abos[0].url];
+      if (c?.folgen.length) {
+        const n = Date.now();
+        c.folgen.unshift(Object.assign({}, c.folgen[0], { guid: 'test-' + n, titel: 'Test ' + uhr((n / 1000) % 86400), datum: store.jetzt() }));
+        store.sichern('cache'); melde(D.abos[0].titel); zeichne();
+      }
+    } else if (tun === 'testloeschen') { store.testLoeschen(); location.reload(); }
+    else if (tun === 'testaus') { localStorage.removeItem('pp.testmodus'); location.reload(); }
+  });
+
+  document.addEventListener('change', e => {
+    const w = e.target.dataset.wahl;
+    if (e.target.id === 'schieber') { const d = player.ton.duration; if (d && !cast_.aktiv()) player.ton.currentTime = e.target.value / 1000 * d; e.target.blur(); return; }
+    if (!w) return;
+    const a = abo(e.target.closest('[data-feed]')?.dataset.feed);
+    if (w === 'routine') { D.routine = D.routine.filter(u => u !== a.url); if (e.target.checked) D.routine.push(a.url); store.sichern('routine'); }
+    else if (w === 'auto') {
+      a.auto = e.target.checked;
+      store.sichern('abos');
+      const f = a.auto && neuesteOffene(a);
+      if (f) ladeFolge(a, f, false, () => { a.auto = false; store.sichern('abos'); });
+    }
+    else if (w === 'regel') { a.regel = e.target.value; a.ts = Date.now(); store.sichern('abos'); }
+    else if (w === 'tempo') player.tempo(Number(e.target.value));
+    else { D.einstellungen[w] = w === 'sprache' ? e.target.value : Number(e.target.value); store.sichern('einstellungen'); }
+    e.target.blur();
+    zeichne();
+  });
+
+  document.addEventListener('submit', async e => {
+    if (e.target.dataset.form !== 'feed') return;
+    e.preventDefault();
+    const feld = e.target.elements.url, url = feld.value.trim();
+    feld.value = ''; feld.blur();
+    melde(t('laedt'));
+    if (await abonniere(url)) melde(t('importiert', { n: 1 }));
+    zeichne();
+  });
+
+  $('opml').addEventListener('change', async e => {
+    const datei = e.target.files[0];
+    if (!datei) return;
+    const adressen = feeds.opmlAdressen(await datei.text());
+    e.target.value = '';
+    viele(adressen.map(url => ({ url })));
+  });
+
+  $('neuladen').addEventListener('click', () => aktualisiere(true));
+  $('leisteSpiel').addEventListener('click', () => player.umschalten());
+  $('leisteWeiter').addEventListener('click', () => player.weiter());
+  $('leisteInfo').addEventListener('click', () => { zeigePlayer(); blatt.showModal(); });
+  addEventListener('player', () => { zeichne(); });
+  addEventListener('downloads', () => { zeichne(); });
+  addEventListener('zeit', zeichneZeit);
+  addEventListener('abspiel-fehler', () => melde(t('abspielFehler')));
+  addEventListener('speicher-voll', () => melde(t('speicherVoll')));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) aktualisiere(false); });
+
+  // ---- Start ----
+  $('appname').textContent = document.title = MARKE.name;
+  if (MARKE.logo) { $('logo').src = MARKE.logo; $('logo').hidden = false; }
+  zeichne();
+  aktualisiere(false);
+  downloads.bereit.then(zeichne);
+  assistent.nimmEinladung().then(ok => { if (ok) { melde(t('cfOk')); aktualisiere(true); } });
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
