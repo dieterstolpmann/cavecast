@@ -6,6 +6,9 @@
   const TAG = 86400000;
   let seite = 'heute', offen = null, laedt = 0, laufend = null, blattArt = '';
 
+  // Stand der Suche, bleibt beim Seitenwechsel erhalten.
+  const fund = { begriff: '', treffer: null, laeuft: false, fehler: false, holt: new Set() };
+
   const t = (k, werte = {}) => {
     let s = SPRACHEN[D.einstellungen.sprache]?.[k] ?? SPRACHEN.de[k] ?? k;
     for (const [n, w] of Object.entries(werte)) s = s.replace('{' + n + '}', w);
@@ -112,7 +115,7 @@
 
   async function abonniere(url, vorgabe = {}) {
     if (abo(url)) return false;
-    const a = { url, titel: url, regel: vorgabe.regel || 'normal', ts: Date.now() };
+    const a = { url, titel: vorgabe.titel || url, regel: vorgabe.regel || 'normal', ts: Date.now() };
     D.abos.push(a);
     try {
       const feed = await hole(a);
@@ -121,10 +124,12 @@
       if (rein) D.routine.push(url);
       store.sichern('abos', 'routine');
       return true;
-    } catch {
+    } catch (fehler) {
       D.abos.splice(D.abos.indexOf(a), 1);
       store.sichern('abos');
-      melde(t('ladeFehler', { name: url }));
+      // TypeError = der Anbieter lässt den Browser nicht lesen; dann hilft nur der Vermittler.
+      if (vorgabe.beiSperre && fehler instanceof TypeError && navigator.onLine && !vermittler.hat()) vorgabe.beiSperre();
+      else melde(t('ladeFehler', { name: vorgabe.titel || url }));
       return false;
     }
   }
@@ -135,6 +140,59 @@
     let n = 0;
     for (const e of eintraege) { if (await abonniere(e.url, e)) n++; zeichne(); }
     melde(t('importiert', { n }));
+  }
+
+  // ---- Suche ----
+  const suchSprache = () => D.einstellungen.suchsprache ?? 'de';
+
+  async function sucheNach(begriff) {
+    Object.assign(fund, { begriff, treffer: null, laeuft: true, fehler: false });
+    zeichne();
+    const sprache = suchSprache(), nummer = fund.nummer = (fund.nummer || 0) + 1;
+    try {
+      const treffer = await suche.finde(begriff, sprache);
+      if (nummer === fund.nummer) Object.assign(fund, { treffer, laeuft: false });
+    } catch {
+      if (nummer === fund.nummer) Object.assign(fund, { laeuft: false, fehler: true });
+    }
+    zeichne();
+  }
+
+  async function ausSuche(tr) {
+    fund.holt.add(tr.feed);
+    zeichne();
+    // In die Morgenroutine kommt nur, was man selbst dazunimmt.
+    const ok = await abonniere(tr.feed, { titel: tr.titel, routine: false, beiSperre: () => assistent.zeige(() => ausSuche(tr), () => zeichne(), 'feed') });
+    fund.holt.delete(tr.feed);
+    if (ok) melde(t('abonniertMeldung', { name: tr.titel }));
+    zeichne();
+  }
+
+  function trefferHtml() {
+    if (fund.laeuft) return `<p class="hinweis">${esc(t('sucht'))}</p>`;
+    if (fund.fehler) return `<p class="hinweis">${esc(t('sucheFehler'))}</p>`;
+    if (!fund.treffer) return `<p class="hinweis">${esc(t('sucheTipp'))}</p>`;
+    if (!fund.treffer.length) return `<p class="hinweis">${esc(t('nichtsGefunden'))}</p>`;
+    return fund.treffer.map((tr, i) => {
+      const drin = !!abo(tr.feed), inR = D.routine.includes(tr.feed);
+      const knopf = fund.holt.has(tr.feed) ? `<button type="button" disabled>⏳ ${esc(t('laedtKurz'))}</button>`
+        : drin ? `<button type="button" class="da" disabled>✔ ${esc(t('abonniert'))}</button>
+            <button type="button" class="${inR ? 'da' : ''}" data-tun="trefferRoutine" data-treffer="${i}">${inR ? '✔' : '＋'} ${esc(t('routine'))}</button>`
+          : `<button type="button" class="haupt" data-tun="abonnieren" data-treffer="${i}">＋ ${esc(t('abonnieren'))}</button>`;
+      return `<div class="zeile">${bildHtml(tr.bild, tr.titel)}<div class="haupttext">
+        <span class="titel">${esc(tr.titel)}</span><span class="unter">${esc([tr.autor, tr.genre].filter(Boolean).join(' · '))}</span>
+        <div class="chips">${knopf}</div></div></div>`;
+    }).join('');
+  }
+
+  function seiteSuche() {
+    const sprachen = [['de', 'Deutsch'], ['en', 'English'], ['fr', 'Français'], ['es', 'Español'], ['it', 'Italiano'], ['', t('alleSprachen')]];
+    return `<form class="suchfeld" data-form="suche" role="search">
+        <input type="search" name="begriff" required value="${esc(fund.begriff)}" placeholder="${esc(t('suchPlatz'))}" aria-label="${esc(t('suche'))}" enterkeyhint="search">
+        <button class="haupt">${esc(t('suche'))}</button>
+      </form>
+      <label class="sprachwahl">${esc(t('podcastSprache'))}<select data-wahl="suchsprache">${sprachen.map(([w, n]) => `<option value="${w}"${w === suchSprache() ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+      <div id="treffer" data-sprache="${D.einstellungen.sprache}">${trefferHtml()}</div>`;
   }
 
   // ---- Seiten ----
@@ -189,6 +247,7 @@
   }
 
   const importKnoepfe = () => `<div class="knoepfe">
+      <button type="button" class="haupt" data-tun="zurSuche">🔍 ${esc(t('podcastsSuchen'))}</button>
       ${window.STARTLISTE ? `<button type="button" class="haupt" data-tun="startliste">${esc(t('startliste'))}</button>` : ''}
       <button type="button" data-tun="opml">${esc(t('opml'))}</button>
     </div>
@@ -258,12 +317,14 @@
     document.documentElement.lang = D.einstellungen.sprache;
     $('testbalken').hidden = !store.test;
     $('testbalken').textContent = t('test');
-    $('nav').innerHTML = ['heute', 'abos', 'einstellungen'].map(s => `<button type="button" data-seite="${s}"${s === seite ? ' aria-current="page"' : ''}>${esc(t(s))}</button>`).join('');
+    $('nav').innerHTML = ['heute', 'abos', 'suche', 'einstellungen'].map(s => `<button type="button" data-seite="${s}"${s === seite ? ' aria-current="page"' : ''}>${esc(t(s))}</button>`).join('');
     zeichneLeiste();
     // Nicht neu zeichnen, während jemand tippt oder wählt.
     const fokus = document.activeElement;
     if (fokus && inhalt.contains(fokus) && (fokus.type === 'url' && fokus.value || fokus.tagName === 'SELECT')) return;
-    inhalt.innerHTML = seite === 'heute' ? seiteHeute() : seite === 'abos' ? seiteAbos() : seiteEinstellungen();
+    // Auf der Suchseite nur die Treffer erneuern, damit Eingabe und Tastatur stehen bleiben.
+    if (seite === 'suche' && $('treffer')?.dataset.sprache === D.einstellungen.sprache) { $('treffer').innerHTML = trefferHtml(); return; }
+    inhalt.innerHTML = seite === 'suche' ? seiteSuche() : seite === 'heute' ? seiteHeute() : seite === 'abos' ? seiteAbos() : seiteEinstellungen();
   }
 
   // ---- Leiste und Player-Blatt ----
@@ -348,6 +409,14 @@
       store.sichern('abos', 'routine', 'cache');
       offen = null; zeichne();
     } else if (tun === 'startliste') viele(window.STARTLISTE);
+    else if (tun === 'zurSuche') { seite = 'suche'; offen = null; zeichne(); inhalt.querySelector('input[type=search]')?.focus(); }
+    else if (tun === 'abonnieren') ausSuche(fund.treffer[k.dataset.treffer]);
+    else if (tun === 'trefferRoutine') {
+      const url = fund.treffer[k.dataset.treffer].feed;
+      D.routine = D.routine.includes(url) ? D.routine.filter(u => u !== url) : D.routine.concat(url);
+      store.sichern('routine');
+      zeichne();
+    }
     else if (tun === 'opml') $('opml').click();
     else if (tun === 'um') player.umschalten();
     else if (tun === 'm15') player.springe(-15);
@@ -385,12 +454,24 @@
     }
     else if (w === 'regel') { a.regel = e.target.value; a.ts = Date.now(); store.sichern('abos'); }
     else if (w === 'tempo') player.tempo(Number(e.target.value));
+    else if (w === 'suchsprache') {
+      D.einstellungen.suchsprache = e.target.value;
+      store.sichern('einstellungen');
+      if (fund.begriff) sucheNach(fund.begriff);
+    }
     else { D.einstellungen[w] = w === 'sprache' ? e.target.value : Number(e.target.value); store.sichern('einstellungen'); }
     e.target.blur();
     zeichne();
   });
 
   document.addEventListener('submit', async e => {
+    if (e.target.dataset.form === 'suche') {
+      e.preventDefault();
+      const begriff = e.target.elements.begriff.value.trim();
+      e.target.elements.begriff.blur();
+      if (begriff) sucheNach(begriff);
+      return;
+    }
     if (e.target.dataset.form !== 'feed') return;
     e.preventDefault();
     const feld = e.target.elements.url, url = feld.value.trim();

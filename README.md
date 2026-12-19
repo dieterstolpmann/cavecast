@@ -4,6 +4,7 @@
 
 https://dieterstolpmann.github.io/cavecast/
 
+- Suche nach Name oder Thema, mit Sprachfilter (Apple Podcasts und fyyd.de)
 - Morgenroutine: die neuesten Folgen ausgewählter Podcasts nacheinander
 - Archiv und automatisches Aufräumen je Podcast
 - Abos per Feed-Adresse oder OPML-Datei

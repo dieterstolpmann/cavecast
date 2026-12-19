@@ -42,8 +42,8 @@
     if (erfolg) w?.(); else a?.();
   }
 
-  function frage() {
-    d.innerHTML = `<h3>${t('cfTitel')}</h3><p>${t('cfWarum')}</p><p class="hinweis">${t('cfKosten')}</p>
+  function frage(anlass) {
+    d.innerHTML = `<h3>${t(anlass === 'feed' ? 'cfTitelFeed' : 'cfTitel')}</h3><p>${t(anlass === 'feed' ? 'cfWarumFeed' : 'cfWarum')}</p><p class="hinweis">${t('cfKosten')}</p>
       <div class="knoepfe"><button type="button" class="haupt" data-cf="einrichten">${t('cfJa')}</button>
       <button type="button" data-cf="nein">${t('cfNein')}</button></div>`;
   }
@@ -95,10 +95,10 @@
   d.addEventListener('cancel', e => { e.preventDefault(); ende(false); });
 
   window.assistent = {
-    zeige(dann, sonst) {
+    zeige(dann, sonst, anlass) {
       weiter = dann || null;
       abbruch = sonst || null;
-      frage();
+      frage(anlass);
       if (!d.open) d.showModal();
     },
     einrichten() { weiter = abbruch = null; anleitung(); if (!d.open) d.showModal(); },
