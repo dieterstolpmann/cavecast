@@ -26,7 +26,7 @@ window.SPRACHEN.de = {
   abonniertMeldung: '{name} abonniert.', podcastsSuchen: 'Podcasts suchen',
   cfTitelFeed: 'Dieser Anbieter braucht den kleinen Helfer',
   cfWarumFeed: 'Er erlaubt einer Web-App nicht, seine Folgenliste zu lesen. Ein eigener kleiner Vermittler bei Cloudflare holt sie für dich ab.',
-  heute: 'Heute', abos: 'Abos', einstellungen: 'Einstellungen',
+  heute: 'Heute', abos: 'Abos', einstellungen: 'Einstellungen', menue: 'Menü', allgemein: 'Allgemein',
   routine: 'Morgenroutine', routineStart: '▶ Morgenroutine starten',
   routineInhalt: '{n} Folgen · {min} Min.',
   routineLeer: 'Gerade keine frische Folge',

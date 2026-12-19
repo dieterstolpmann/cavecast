@@ -26,7 +26,7 @@ window.SPRACHEN.en = {
   abonniertMeldung: 'Subscribed to {name}.', podcastsSuchen: 'Find podcasts',
   cfTitelFeed: 'This publisher needs the little helper',
   cfWarumFeed: 'It does not let a web app read its episode list. Your own small relay at Cloudflare can fetch it for you.',
-  heute: 'Today', abos: 'Subscriptions', einstellungen: 'Settings',
+  heute: 'Today', abos: 'Subscriptions', einstellungen: 'Settings', menue: 'Menu', allgemein: 'General',
   routine: 'Morning routine', routineStart: '▶ Start morning routine',
   routineInhalt: '{n} episodes · {min} min',
   routineLeer: 'No fresh episode right now',

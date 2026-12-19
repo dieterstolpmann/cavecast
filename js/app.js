@@ -6,6 +6,15 @@
   const TAG = 86400000;
   let seite = 'heute', offen = null, laedt = 0, laufend = null, blattArt = '';
 
+  // Untere Leiste wie beim CAVEplanner: Linien-Symbol mit kleinem Wort, „Menü“ ganz rechts.
+  const symbol = i => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${i}</svg>`;
+  const LEISTE = [
+    ['heute', 'heute', symbol('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>')],
+    ['abos', 'abos', symbol('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>')],
+    ['suche', 'suche', symbol('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>')],
+    ['einstellungen', 'menue', symbol('<path d="M3 6h18M3 12h18M3 18h18"/>')],
+  ];
+
   // Stand der Suche, bleibt beim Seitenwechsel erhalten.
   const fund = { begriff: '', treffer: null, laeuft: false, fehler: false, holt: new Set() };
 
@@ -293,8 +302,13 @@
   function seiteEinstellungen() {
     const e = D.einstellungen;
     const wahl = (name, werte, ist, text) => `<select data-wahl="${name}">${werte.map(w => `<option value="${w}"${w == ist ? ' selected' : ''}>${esc(text(w))}</option>`).join('')}</select>`;
-    return `<div class="karte">
+    return `<div class="appkarte"><img src="img/icon-192.png" alt=""><div><strong>${esc(MARKE.name)}</strong><span>${esc(t('splashSlogan'))}</span></div></div>
+      <h2>${esc(t('allgemein'))}</h2>
+      <div class="karte">
         <label>${esc(t('sprache'))}${wahl('sprache', Object.keys(SPRACHEN), e.sprache, s => SPRACHEN[s]._name)}</label>
+      </div>
+      <h2>${esc(t('einstellungen'))}</h2>
+      <div class="karte">
         <label>${esc(t('tempo'))}${wahl('tempo', [0.8, 1, 1.2, 1.4, 1.6, 2], e.tempo, w => w + '×')}</label>
         <label>${esc(t('alter'))}${wahl('alter', [24, 36, 48, 72], e.alter, w => t('stunden', { n: w }))}</label>
       </div>
@@ -310,14 +324,15 @@
         <p class="hinweis">${esc(t('testUhr', { zeit: new Date(store.jetzt()).toLocaleString(t('_ort')) }))}</p>
         <div class="knoepfe"><button type="button" data-tun="morgen">${esc(t('testMorgen'))}</button><button type="button" data-tun="fake">${esc(t('testFolge'))}</button>
         <button type="button" data-tun="testloeschen">${esc(t('testReset'))}</button><button type="button" data-tun="testaus">${esc(t('testAus'))}</button></div></div>` : ''}
-      <p class="hinweis" data-tun="version">${esc(t('version', { v: MARKE.version }))}</p>`;
+      <p class="hinweis fuss" data-tun="version">${esc(t('version', { v: MARKE.version }))}</p>
+      <p class="hinweis fuss">${esc(t('splashFuss'))}</p>`;
   }
 
   function zeichne() {
     document.documentElement.lang = D.einstellungen.sprache;
     $('testbalken').hidden = !store.test;
     $('testbalken').textContent = t('test');
-    $('nav').innerHTML = ['heute', 'abos', 'suche', 'einstellungen'].map(s => `<button type="button" data-seite="${s}"${s === seite ? ' aria-current="page"' : ''}>${esc(t(s))}</button>`).join('');
+    $('nav').innerHTML = LEISTE.map(([s, wort, bild]) => `<button type="button" data-seite="${s}"${s === seite ? ' aria-current="page"' : ''}>${bild}<span>${esc(t(wort))}</span></button>`).join('');
     zeichneLeiste();
     // Nicht neu zeichnen, während jemand tippt oder wählt.
     const fokus = document.activeElement;
