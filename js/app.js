@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   const inhalt = $('inhalt'), blatt = $('blatt');
   const TAG = 86400000;
-  let seite = 'heute', offen = null, bauen = false, mehrOffen = false, laedt = 0, laufend = null, blattArt = '';
+  let seite = 'heute', offen = null, bauen = false, mehrOffen = false, laedt = 0, laufend = null, blattArt = '', archivAuf = false;
 
   // Untere Leiste wie beim CAVEplanner: Linien-Symbol mit kleinem Wort, „Menü“ ganz rechts.
   const symbol = i => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${i}</svg>`;
@@ -41,12 +41,38 @@
     }
   }, true);
 
-  let meldeUhr;
-  function melde(text) {
+  let meldeUhr, rueckgaengig = null;
+  // Mit „knopf“ erscheint ein Rückgängig-Knopf in der Meldung (dann 7 s statt 4 s).
+  function melde(text, knopf, tun, art) {
+    rueckgaengig = tun || null;
+    $('meldung').dataset.art = art || '';
     $('meldung').textContent = text;
+    if (knopf) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.dataset.tun = 'rueckgaengig'; b.textContent = knopf;
+      $('meldung').append(' ', b);
+    }
     $('meldung').hidden = false;
     clearTimeout(meldeUhr);
-    meldeUhr = setTimeout(() => { $('meldung').hidden = true; }, 4000);
+    meldeUhr = setTimeout(() => { $('meldung').hidden = true; rueckgaengig = null; }, knopf ? 7000 : 4000);
+  }
+
+  // Archivieren, Zurückholen, Löschen aus dem Archiv: Knopf und Wischen nutzen denselben Weg.
+  // Jede Aktion sagt in der Meldung, was passiert ist, und lässt sich ein paar Sekunden zurücknehmen.
+  function setzeArchiv(f, ins) {
+    const vorher = store.folge(f.key).arch;
+    store.setzeFolge(f.key, { arch: ins });
+    if (ins) downloads.loesche(f.key);
+    zeichne();
+    melde(t(ins ? 'archiviertMeldung' : 'zurueckgeholtMeldung', { titel: f.titel }), t('rueckgaengig'), () => { store.setzeFolge(f.key, { arch: vorher }); zeichne(); }, ins ? 'archiv' : 'zurueck');
+  }
+
+  function loescheAusArchiv(f) {
+    const vorher = store.folge(f.key).weg;
+    store.setzeFolge(f.key, { weg: true });
+    downloads.loesche(f.key);
+    zeichne();
+    melde(t('geloeschtMeldung', { titel: f.titel }), t('rueckgaengig'), () => { store.setzeFolge(f.key, { weg: vorher }); zeichne(); }, 'loeschen');
   }
 
   // ---- Daten ----
@@ -56,7 +82,7 @@
     const c = store.cache[a.url];
     return (c?.folgen || []).map((f, i) => Object.assign({}, f, {
       key: a.url + '|' + f.guid, feed: a.url, podcast: a.titel, bild: f.bild || c.bild, nr: i
-    }));
+    })).filter(f => !store.folge(f.key).weg);   // „weg“: aus dem Archiv gelöscht, bleibt auch nach dem Neuladen des Feeds verborgen
   }
 
   function archiviert(a, f) {
@@ -252,7 +278,7 @@
     return `<div class="zeile${z.gehoert ? ' gehoert' : ''}" data-key="${esc(f.key)}" data-feed="${esc(a.url)}">
       ${mitBild ? bildHtml(f.bild, a.titel) : ''}
       <div class="haupttext"><button type="button" class="mitte" data-tun="info"><span class="titel">${esc(f.titel)}</span><span class="unter">${f.typ.startsWith('video') ? `<span class="video">${esc(t('video'))}</span> ` : ''}${esc(info)}</span></button>
-      <div class="chips">${ladeKnopf(f)}<button type="button" data-tun="${weg ? 'holen' : 'archiv'}">${weg ? '↺ ' + esc(t('zurueckholen')) : '✓ ' + esc(t('archivieren'))}</button></div></div>
+      <div class="chips">${ladeKnopf(f)}<button type="button" data-tun="${weg ? 'holen' : 'archiv'}">${weg ? '↺ ' + esc(t('zurueckholen')) : '✓ ' + esc(t('archivieren'))}</button>${weg ? `<button type="button" data-tun="ausArchiv">🗑 ${esc(t('ausArchiv'))}</button>` : ''}</div></div>
       <button type="button" class="rund haupt" data-tun="spiel" aria-label="${esc(t('abspielen'))}">▶</button>
     </div>`;
   }
@@ -331,14 +357,13 @@
         <div class="knoepfe"><button type="button" data-tun="weg">${esc(t('abbestellen'))}</button></div>
       </div>
       <h2>${esc(t('neu'))}</h2>${sichtbar.map(f => folgeZeile(a, f, false)).join('') || `<p class="hinweis">${esc(t('nichtsNeu'))}</p>`}
-      ${weg.length ? `<h2>${esc(t('archiv'))}</h2>${weg.map(f => folgeZeile(a, f, false)).join('')}` : ''}`;
+      ${weg.length ? `<h2><button type="button" class="archivkopf" data-tun="archivUm" aria-expanded="${archivAuf}"><span>${archivAuf ? '▾' : '▸'}</span> ${esc(t('archiv'))} (${weg.length})</button></h2>${archivAuf ? weg.map(f => folgeZeile(a, f, false)).join('') : ''}` : ''}`;
   }
 
   function seiteEinstellungen() {
     const e = D.einstellungen;
     const wahl = (name, werte, ist, text) => `<select data-wahl="${name}">${werte.map(w => `<option value="${w}"${w == ist ? ' selected' : ''}>${esc(text(w))}</option>`).join('')}</select>`;
-    return `<div class="appkarte"><img src="img/icon-192.png" alt=""><div><strong>${esc(MARKE.name)}</strong><span>${esc(t('splashSlogan'))}</span></div></div>
-      <h2>${esc(t('allgemein'))}</h2>
+    return `<h2>${esc(t('allgemein'))}</h2>
       <div class="karte">
         <label>${esc(t('sprache'))}${wahl('sprache', Object.keys(SPRACHEN), e.sprache, s => SPRACHEN[s]._name)}</label>
       </div>
@@ -453,16 +478,19 @@
 
     if (tun === 'spiel' && f) player.spiele([f]);
     else if (tun === 'info' && f) zeigeFolge(a, f);
-    else if (tun === 'archiv' && f) { store.setzeFolge(f.key, { arch: true }); downloads.loesche(f.key); zeichne(); }
+    else if (tun === 'archiv' && f) setzeArchiv(f, true);
+    else if (tun === 'ausArchiv' && f) loescheAusArchiv(f);
+    else if (tun === 'archivUm') { archivAuf = !archivAuf; zeichne(); }
+    else if (tun === 'rueckgaengig') { const r = rueckgaengig; rueckgaengig = null; $('meldung').hidden = true; r?.(); }
     else if (tun === 'laden' && f) ladeFolge(a, f);
     else if (tun === 'entfernen' && f) downloads.loesche(f.key);
     else if (tun === 'cloudflare') assistent.zeige(() => zeichne());
     else if (tun === 'trennen') { delete D.einstellungen.vermittler; store.sichern('einstellungen'); zeichne(); }
     else if (tun === 'einladung') navigator.clipboard.writeText(assistent.einladungslink()).then(() => melde(t('cfEinladungOk')), () => melde(t('cfKopierFehler')));
     else if (tun === 'allesweg') downloads.alleLoeschen();
-    else if (tun === 'holen' && f) { store.setzeFolge(f.key, { arch: false }); zeichne(); }
+    else if (tun === 'holen' && f) setzeArchiv(f, false);
     else if (tun === 'routine') starteRoutine();
-    else if (tun === 'oeffne') { offen = a.url; zeichne(); scrollTo(0, 0); }
+    else if (tun === 'oeffne') { offen = a.url; archivAuf = false; zeichne(); scrollTo(0, 0); }
     else if (tun === 'zu') { offen = null; bauen = false; zeichne(); scrollTo(0, 0); }
     else if (tun === 'routineBauen') { seite = 'heute'; offen = null; bauen = true; zeichne(); scrollTo(0, 0); }
     else if (tun === 'rein' && a) { D.routine.push(a.url); store.sichern('routine'); zeichne(); }
@@ -509,6 +537,75 @@
     } else if (tun === 'testloeschen') { store.testLoeschen(); location.reload(); }
     else if (tun === 'testaus') { localStorage.removeItem('pp.testmodus'); location.reload(); }
   });
+
+  // ---- Wischen auf einer Folgenzeile ----
+  // In der Liste: links = ins Archiv, rechts = auf die Standard-Playlist.
+  // Im Archiv:    rechts = zurück zu „Neu“, links = aus dem Archiv löschen.
+  // Hinter der Zeile erscheint dabei eine farbige Fläche mit Symbol und Wort, damit klar ist, was gleich passiert.
+  // Weit genug und eher waagerecht als senkrecht; nicht am Bildschirmrand starten (dort sitzt die Zurück-Geste des Handys).
+  const RAND = 28, WEIT = 90;
+  const WISCH = {
+    archiv:   { farbe: '#9A5B00', zeichen: '📥', wort: 'wischArchiv' },
+    playlist: { farbe: '#17607F', zeichen: '➕', wort: 'wischPlaylist' },
+    zurueck:  { farbe: '#1E7B46', zeichen: '↩', wort: 'wischZurueck' },
+    loeschen: { farbe: '#A8281F', zeichen: '🗑', wort: 'wischLoeschen' },
+  };
+  const wischArt = (weg, dx) => weg ? (dx > 0 ? 'zurueck' : 'loeschen') : (dx > 0 ? 'playlist' : 'archiv');
+  let wisch = null, wischte = false;
+
+  function zeigeWischflaeche(w, art, voll) {
+    if (!w.flaeche) {
+      w.flaeche = document.createElement('div');
+      w.flaeche.className = 'wischhinten';
+      Object.assign(w.flaeche.style, { top: w.z.offsetTop + 'px', left: w.z.offsetLeft + 'px', width: w.z.offsetWidth + 'px', height: w.z.offsetHeight + 'px' });
+      w.z.before(w.flaeche);
+    }
+    const x = WISCH[art];
+    w.flaeche.style.background = x.farbe;
+    w.flaeche.style.justifyContent = w.dx > 0 ? 'flex-start' : 'flex-end';
+    w.flaeche.classList.toggle('bereit', voll);
+    w.flaeche.innerHTML = `<span><b>${x.zeichen}</b> ${esc(t(x.wort))}</span>`;
+  }
+
+  document.addEventListener('pointerdown', e => {
+    const z = e.target.closest('.zeile[data-key]');
+    if (!z || e.button > 0 || e.clientX < RAND || e.clientX > innerWidth - RAND) return;
+    const a = abo(z.dataset.feed), f = a && folgenVon(a).find(x => x.key === z.dataset.key);
+    if (!f) return;
+    wisch = { z, a, f, weg: archiviert(a, f), x: e.clientX, y: e.clientY, dx: 0, aktiv: false, id: e.pointerId };
+  });
+  document.addEventListener('pointermove', e => {
+    if (!wisch || e.pointerId !== wisch.id) return;
+    const dx = e.clientX - wisch.x, dy = e.clientY - wisch.y;
+    if (!wisch.aktiv && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5) wisch.aktiv = true;
+    if (!wisch.aktiv) return;
+    wisch.dx = dx;
+    wisch.z.style.transition = 'none';
+    wisch.z.style.transform = `translateX(${dx}px)`;
+    zeigeWischflaeche(wisch, wischArt(wisch.weg, dx), Math.abs(dx) >= WEIT);
+  });
+  const wischEnde = e => {
+    if (!wisch || e.pointerId !== wisch.id) return;
+    const w = wisch; wisch = null;
+    if (!w.aktiv) return;
+    wischte = true; setTimeout(() => { wischte = false; }, 400);   // der folgende Klick gehört nicht zum Knopf darunter
+    const { z, dx, a, f } = w;
+    const art = wischArt(w.weg, dx), tun = e.type === 'pointerup' && Math.abs(dx) >= WEIT;
+    z.style.transition = 'transform .15s';
+    if (tun && art !== 'playlist') {
+      // Zeile fährt aus dem Bild, die farbige Fläche bleibt kurz stehen und verschwindet mit der Aktion.
+      z.style.transform = `translateX(${dx > 0 ? '100%' : '-100%'})`;
+      setTimeout(() => { w.flaeche?.remove(); if (art === 'archiv') setzeArchiv(f, true); else if (art === 'zurueck') setzeArchiv(f, false); else loescheAusArchiv(f); }, 150);
+    } else {
+      z.style.transform = '';
+      setTimeout(() => w.flaeche?.remove(), 160);
+      // Playlists gibt es erst ab Version 0.9: ehrlich sagen, statt so zu tun.
+      if (tun) melde(t('playlistFolgt'));
+    }
+  };
+  document.addEventListener('pointerup', wischEnde);
+  document.addEventListener('pointercancel', wischEnde);
+  document.addEventListener('click', e => { if (wischte) { e.stopPropagation(); e.preventDefault(); } }, true);
 
   document.addEventListener('change', e => {
     const w = e.target.dataset.wahl;

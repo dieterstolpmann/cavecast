@@ -4,5 +4,5 @@ window.MARKE = {
   name: 'CAVEcast',
   claim: 'Custom Audio & Video Experience',
   logo: 'img/icon-192.png',
-  version: '0.7.1'
+  version: '0.7.2'
 };

@@ -46,6 +46,8 @@ window.SPRACHEN.de = {
   neu: 'Neu', nichtsNeu: 'Alles gehört oder archiviert.',
   willkommen: 'Noch keine Podcasts. So geht es los:',
   startliste: 'Meine Startliste laden', opml: 'OPML-Datei importieren', feedDazu: 'Feed-Adresse hinzufügen', hinzu: 'Hinzufügen',
+  archiviertMeldung: '📥 „{titel}“ ins Archiv verschoben.', zurueckgeholtMeldung: '↩ „{titel}“ zurück zu Neu geholt.', geloeschtMeldung: '🗑 „{titel}“ aus dem Archiv gelöscht.', rueckgaengig: 'Rückgängig',
+  wischArchiv: 'Archiv', wischPlaylist: 'Playlist', wischZurueck: 'Zurück zu Neu', wischLoeschen: 'Aus Archiv löschen', playlistFolgt: 'Playlists kommen mit Version 0.9. Dann landet die Folge hier auf deiner Standard-Playlist.', ausArchiv: 'Aus Archiv löschen',
   archivieren: 'Archivieren', zurueckholen: 'Zurückholen', archiv: 'Archiv', abspielen: 'Abspielen',
   inRoutine: 'In der Morgenroutine', hoch: 'Früher', runter: 'Später', platz: 'Platz {n} von {m}', reihenfolge: 'Reihenfolge ändern',
   regel: 'Eine Folge wandert ins Archiv …', regel_news: 'bei neuerer Folge oder nach 2 Tagen (News)', regel_normal: 'nach dem Hören oder nach 2 Wochen', regel_serie: 'erst nach dem Hören (Serien)',

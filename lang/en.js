@@ -46,6 +46,8 @@ window.SPRACHEN.en = {
   neu: 'New', nichtsNeu: 'Everything played or archived.',
   willkommen: 'No podcasts yet. To get started:',
   startliste: 'Load my start list', opml: 'Import OPML file', feedDazu: 'Add feed address', hinzu: 'Add',
+  archiviertMeldung: '📥 “{titel}” moved to the archive.', zurueckgeholtMeldung: '↩ “{titel}” moved back to New.', geloeschtMeldung: '🗑 “{titel}” deleted from the archive.', rueckgaengig: 'Undo',
+  wischArchiv: 'Archive', wischPlaylist: 'Playlist', wischZurueck: 'Back to New', wischLoeschen: 'Delete from archive', playlistFolgt: 'Playlists arrive in version 0.9. Then the episode lands on your default playlist.', ausArchiv: 'Delete from archive',
   archivieren: 'Archive', zurueckholen: 'Restore', archiv: 'Archive', abspielen: 'Play',
   inRoutine: 'In the morning routine', hoch: 'Earlier', runter: 'Later', platz: 'Position {n} of {m}', reihenfolge: 'Change order',
   regel: 'An episode moves to the archive …', regel_news: 'when a newer one arrives or after 2 days (news)', regel_normal: 'after listening or after 2 weeks', regel_serie: 'only after listening (series)',
