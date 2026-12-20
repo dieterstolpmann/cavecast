@@ -39,7 +39,10 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--color-seco
 header { display: flex; align-items: center; gap: 10px; padding: 12px 0; }
 header h1 { font-size: 22px; margin: 0; flex: 1; font-weight: 800; letter-spacing: -.02em; }
 #logo { width: 40px; height: 40px; }
-#castknopf { width: 28px; height: 28px; --connected-color: var(--color-accent); --disconnected-color: var(--text-secondary); cursor: pointer; }
+#castknopf { display: flex; align-items: center; justify-content: center; }
+#castknopf.an { color: #3AE8FF; border-color: #3AE8FF; }
+.hilfe { padding-left: 20px; }
+.hilfe li { margin-bottom: 8px; }
 
 #testbalken { background: #ffd34d; color: #1b1b1b; margin: 0 -12px; padding: 6px 12px; font-weight: 600; text-align: center; }
 

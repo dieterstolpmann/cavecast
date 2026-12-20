@@ -1,7 +1,7 @@
 // Google Cast mit dem Standard-Empfänger. Die ganze Reihe wird auf einmal übergeben,
 // damit der Lautsprecher ohne die App weiterspielt.
 (function () {
-  let kontext = null, fern = null, steuerung = null;
+  let kontext = null, fern = null, steuerung = null, bibliothek = '';
   const sitzung = () => kontext?.getCurrentSession() || null;
   const medium = () => sitzung()?.getMediaSession() || null;
   const melde = () => window.dispatchEvent(new Event('player'));
@@ -40,6 +40,21 @@
 
   window.cast_ = {
     aktiv: () => !!sitzung(),
+    geraet: () => sitzung()?.getCastDevice?.()?.friendlyName || '',
+    // Für die Anzeige im Menü: woran hängt es?
+    stand() {
+      if (!kontext) return bibliothek === 'fehlt' ? 'fehlt' : 'laedt';
+      if (sitzung()) return 'verbunden';
+      return kontext.getCastState() === cast.framework.CastState.NO_DEVICES_AVAILABLE ? 'keine' : 'bereit';
+    },
+    // Öffnet die Geräteauswahl. Liefert '' wenn alles gut ging (oder man selbst abgebrochen hat), sonst den Grund.
+    oeffne() {
+      if (!kontext) return Promise.resolve('kein-cast');
+      const ohne = () => kontext.getCastState() === cast.framework.CastState.NO_DEVICES_AVAILABLE;
+      return kontext.requestSession()
+        .then(code => code || '', code => String(code?.code || code || 'fehler'))
+        .then(code => code === 'cancel' && !ohne() ? '' : code);
+    },
     laeuft: () => !!fern && fern.isConnected && !fern.isPaused,
     spiele,
     umschalten: () => steuerung.playOrPause(),
@@ -49,7 +64,7 @@
   };
 
   window.__onGCastApiAvailable = da => {
-    if (!da || !window.cast?.framework) return;
+    if (!da || !window.cast?.framework) { bibliothek = 'fehlt'; return melde(); }
     kontext = cast.framework.CastContext.getInstance();
     kontext.setOptions({
       receiverApplicationId: chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID,
@@ -77,13 +92,15 @@
       }
       melde();
     });
-    document.getElementById('castknopf').hidden = false;
+    kontext.addEventListener(cast.framework.CastContextEventType.CAST_STATE_CHANGED, melde);
+    melde();
   };
 
   // Cast gibt es nur, wenn die App von einer Adresse (http/https) geladen wird.
   if (location.protocol.startsWith('http')) {
     const s = document.createElement('script');
     s.src = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
+    s.onerror = () => { bibliothek = 'fehlt'; melde(); };
     document.head.append(s);
   }
 })();

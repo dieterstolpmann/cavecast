@@ -358,6 +358,7 @@
         <p class="hinweis">${esc(t('testUhr', { zeit: new Date(store.jetzt()).toLocaleString(t('_ort')) }))}</p>
         <div class="knoepfe"><button type="button" data-tun="morgen">${esc(t('testMorgen'))}</button><button type="button" data-tun="fake">${esc(t('testFolge'))}</button>
         <button type="button" data-tun="testloeschen">${esc(t('testReset'))}</button><button type="button" data-tun="testaus">${esc(t('testAus'))}</button></div></div>` : ''}
+      <div class="karte"><strong>${esc(t('castTitel'))}</strong><p class="hinweis" id="caststand">${esc(t('cast_' + cast_.stand(), { name: cast_.geraet() }))}</p></div>
       <p class="hinweis fuss" data-tun="version">${esc(t('version', { v: MARKE.version }))}</p>
       <p class="hinweis fuss">${esc(t('splashFuss'))}</p>`;
   }
@@ -368,6 +369,8 @@
     $('testbalken').textContent = t('test');
     $('nav').innerHTML = LEISTE.map(([s, wort, bild]) => `<button type="button" data-seite="${s}"${s === seite ? ' aria-current="page"' : ''}>${bild}<span>${esc(t(wort))}</span></button>`).join('');
     zeichneLeiste();
+    $('castknopf').classList.toggle('an', cast_.aktiv());
+    $('castknopf').setAttribute('aria-label', t('castTitel'));
     // Nicht neu zeichnen, während jemand tippt oder wählt.
     const fokus = document.activeElement;
     if (fokus && inhalt.contains(fokus) && (fokus.type === 'url' && fokus.value || fokus.tagName === 'SELECT')) return;
@@ -384,7 +387,7 @@
     $('leiste').hidden = !f;
     if (!f) return;
     $('leisteTitel').textContent = f.titel;
-    $('leisteSub').textContent = f.podcast + (player.reihe().length > 1 ? ` · ${player.nr() + 1}/${player.reihe().length}` : '');
+    $('leisteSub').textContent = f.podcast + (player.reihe().length > 1 ? ` · ${player.nr() + 1}/${player.reihe().length}` : '') + (cast_.aktiv() ? ` · ${t('castAuf', { name: cast_.geraet() })}` : '');
     $('leisteSpiel').textContent = laeuft() ? '⏸' : '▶';
     if (blatt.open && blattArt === 'player') zeigePlayer();
   }
@@ -411,6 +414,21 @@
     $('jetztZeit').textContent = uhr(ton.currentTime);
     $('ganzZeit').textContent = uhr(ganz);
     $('schieber').style.setProperty('--fuell', (ganz ? ton.currentTime / ganz * 100 : 0) + '%');
+  }
+
+  // Antippen des Cast-Symbols: Geräteauswahl, und wenn das nicht geht, erklären warum.
+  async function verbinde() {
+    const grund = await cast_.oeffne();
+    if (!grund) {
+      if (cast_.aktiv() && !player.aktuell()) melde(t('castVerbunden', { name: cast_.geraet() }));
+      return;
+    }
+    blattArt = 'cast';
+    blatt.innerHTML = `<h3>${esc(t('castHilfeTitel'))}</h3>
+      <ol class="hilfe">${['castTipp1', 'castTipp2', 'castTipp3'].map(k => `<li>${esc(t(k))}</li>`).join('')}</ol>
+      <p class="hinweis">${esc(t('castMeldung', { grund: t('cast_' + cast_.stand(), { name: '' }) + ' (' + grund + ')' }))}</p>
+      <div class="knoepfe"><button type="button" data-tun="schliessen">${esc(t('schliessen'))}</button></div>`;
+    if (!blatt.open) blatt.showModal();
   }
 
   function zeigeFolge(a, f) {
@@ -544,6 +562,7 @@
     viele(adressen.map(url => ({ url })));
   });
 
+  $('castknopf').addEventListener('click', verbinde);
   $('neuladen').addEventListener('click', () => aktualisiere(true));
   $('leisteSpiel').addEventListener('click', () => player.umschalten());
   $('leisteWeiter').addEventListener('click', () => player.weiter());
