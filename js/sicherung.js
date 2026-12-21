@@ -14,7 +14,7 @@
 
   function erzeuge() {
     const e = Object.assign({}, D.einstellungen);
-    for (const k of ['vermittler', 'schluessel', 'letzteSicherung', 'zuletzt']) delete e[k];
+    for (const k of ['vermittler', 'schluessel', 'letzteSicherung', 'zuletzt', 'abgleich']) delete e[k];
     return {
       format: FORMAT, version: VERSION, app: MARKE.version, erstellt: new Date().toISOString(),
       daten: kopie({ abos: D.abos, routine: D.routine, folgen: D.folgen, einstellungen: e })
@@ -67,6 +67,15 @@
     return e;
   }
 
+  // „Weiterhören“ für den Geräte-Abgleich: dieselbe Prüfung wie für die Kopie einer Folge.
+  function nurZuletzt(x) {
+    if (!einfach(x)) return null;
+    const k = bereinigeFolge({ kopie: x }).kopie;
+    if (!k) return null;
+    delete k.text; delete k.html;
+    return Object.assign(k, { key: k.feed + '|' + k.guid, ts: zahl(x.ts, 0, 4e12) ? x.ts : 0 });
+  }
+
   // Liefert { daten, zahlen } oder { fehler: 'falsch' | 'neuer' }. Verändert nichts.
   function pruefe(roh) {
     if (!einfach(roh) || roh.format !== FORMAT || !einfach(roh.daten) || typeof roh.version !== 'number') return { fehler: 'falsch' };
@@ -110,5 +119,5 @@
     store.sichern('abos', 'routine', 'folgen', 'einstellungen');
   }
 
-  window.sicherung = { FORMAT, VERSION, erzeuge, pruefe, einspielen, momentaufnahme, zurueck };
+  window.sicherung = { FORMAT, VERSION, erzeuge, pruefe, einspielen, momentaufnahme, zurueck, nurEinstellungen: bereinigeEinstellungen, nurZuletzt };
 })();

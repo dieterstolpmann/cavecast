@@ -2,7 +2,7 @@
 // Bewusst ohne crossorigin und ohne Web Audio: die meisten Anbieter erlauben das nicht, dann bliebe es stumm.
 (function () {
   const ton = document.getElementById('ton'), bild = document.getElementById('bild');
-  let el = ton, reihe = [], nr = -1, gesichert = 0;
+  let el = ton, reihe = [], nr = -1, gesichert = 0, geladen = '', gemerkt = '';
   const aktuell = () => reihe[nr] || null;
   // Tempo: das eigene des Podcasts, sonst der Standard aus dem Menü.
   const tempoFuer = f => store.daten.abos.find(a => a.url === f?.feed)?.tempo ?? store.daten.einstellungen.tempo;
@@ -21,14 +21,19 @@
 
   function merkeStelle() {
     const f = aktuell();
-    if (f && !window.cast_.aktiv() && el.currentTime > 5 && !el.ended) store.setzeFolge(f.key, { pos: Math.floor(el.currentTime) });
+    if (!f || window.cast_.aktiv() || !(el.currentTime > 5) || el.ended) return;
+    // Nur merken, wenn seit dem letzten Mal gehört wurde: sonst überschriebe ein angehaltenes Gerät die neuere Stelle vom anderen.
+    const pos = Math.floor(el.currentTime);
+    if (gemerkt === f.key + '|' + pos) return;
+    gemerkt = f.key + '|' + pos;
+    store.setzeFolge(f.key, { pos });
   }
 
   // „Weiterhören“: die zuletzt gestartete Folge merken (Titel, Bild, Adresse), den Hörstand führt merkeStelle.
   function merkeZuletzt(f) {
     const e = store.daten.einstellungen;
-    if (!f || e.zuletzt?.key === f.key) return;
-    e.zuletzt = { key: f.key, feed: f.feed, guid: f.guid, titel: f.titel, podcast: f.podcast, bild: f.bild, dauer: f.dauer, datum: f.datum, audio: f.audio, typ: f.typ };
+    if (!f) return;
+    e.zuletzt = { key: f.key, feed: f.feed, guid: f.guid, titel: f.titel, podcast: f.podcast, bild: f.bild, dauer: f.dauer, datum: f.datum, audio: f.audio, typ: f.typ, ts: Date.now() };
     store.sichern('einstellungen');
   }
 
@@ -62,6 +67,7 @@
     const starte = quelle => {
       if (ziel !== el) return;   // inzwischen zwischen Bild und Ton gewechselt
       el.src = quelle;
+      geladen = f.key;
       el.defaultPlaybackRate = el.playbackRate = tempoFuer(f);
       const pos = store.folge(f.key).pos;
       if (pos && (!f.dauer || pos < f.dauer - 20)) {
@@ -88,6 +94,8 @@
     bild, aktuell,
     mitBild: () => el === bild && !window.cast_.aktiv(),
     reihe: () => reihe,
+    // Liegt diese Folge bereit, sodass Anhalten und Fortsetzen genügt?
+    bereit: key => geladen === key && !!el.getAttribute('src') && !el.ended && !el.error,
     nr: () => nr,
     // Gleiche Folge, die Reihe bleibt: zwischen Bild und Ton wechseln (oder einfach weiterspielen).
     schalte(wahl) {
@@ -110,6 +118,13 @@
     // Aktuelle Stelle in Sekunden (am Lautsprecher oder hier) und gezielt dorthin springen.
     stelle: () => window.cast_.aktiv() ? window.cast_.stelle() : el.currentTime,
     springeZu(sek) { if (window.cast_.aktiv()) window.cast_.springeZu(sek); else el.currentTime = Math.max(0, sek); },
+    // Nach einem Abgleich: die angehaltene Folge an die neuere Stelle vom anderen Gerät setzen.
+    uebernimmStelle() {
+      const f = aktuell();
+      if (!f || !el.paused || window.cast_.aktiv() || geladen !== f.key || !el.getAttribute('src')) return;
+      const pos = store.folge(f.key).pos;
+      if (pos && Math.abs(el.currentTime - pos) > 3) { gemerkt = f.key + '|' + pos; el.currentTime = pos; }
+    },
     springe(s) {
       if (window.cast_.aktiv()) return window.cast_.springe(s);
       el.currentTime = Math.max(0, el.currentTime + s);
@@ -173,7 +188,7 @@
     bei('ended', zuEnde);
     bei('timeupdate', zeitLaeuft);
     bei('pause', () => { merkeStelle(); melde(); });
-    bei('play', melde);
+    bei('play', () => { merkeZuletzt(aktuell()); melde(); });
     bei('error', fehlerBeimSpielen);
   }
   window.addEventListener('pagehide', merkeStelle);

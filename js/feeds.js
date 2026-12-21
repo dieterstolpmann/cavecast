@@ -126,15 +126,16 @@
     };
   }
 
-  async function lade(url) {
+  // anzahl: wie viele der neuesten Folgen (mehr nur beim Nachladen älterer).
+  async function lade(url, anzahl = MAX_FOLGEN) {
     let quelle = url, erster;
     try {
-      erster = await liesText(quelle, MAX_FOLGEN);
+      erster = await liesText(quelle, anzahl);
     } catch (fehler) {
       // Erlaubt der Anbieter dem Browser die Liste nicht, geht es (nur dann) über den Vermittler.
       if (!window.vermittler?.hat() || !navigator.onLine) throw fehler;
       quelle = vermittler.adresse(url);
-      erster = await liesText(quelle, MAX_FOLGEN);
+      erster = await liesText(quelle, anzahl);
     }
     let { text, gelesen } = erster;
     let feed = zerlege(text);
@@ -144,7 +145,7 @@
       ({ text, gelesen } = await liesText(quelle, Infinity));
       feed = zerlege(text);
     }
-    feed.folgen = feed.folgen.sort((a, b) => b.datum - a.datum).slice(0, MAX_FOLGEN);
+    feed.folgen = feed.folgen.sort((a, b) => b.datum - a.datum).slice(0, anzahl);
     feed.geholt = Date.now();
     feed.gelesen = gelesen;
     return feed;

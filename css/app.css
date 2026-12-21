@@ -248,11 +248,11 @@ button.abozeile { width: 100%; text-align: left; color: inherit; font-weight: 40
 .zieht { z-index: 3; box-shadow: 0 6px 20px rgba(0, 0, 0, .5); transition: none !important; background: var(--bg-surface-elevated); }
 
 /* Weiterhören und Schlaf-Timer */
-button.weiter { width: 100%; text-align: left; color: inherit; font-weight: 400; border: 1px solid var(--color-accent); margin-bottom: 10px; padding: 10px; }
+.zeile.weiter { width: 100%; text-align: left; color: inherit; font-weight: 400; border: 1px solid var(--color-accent); margin-bottom: 10px; padding: 10px; }
 .kleinlabel { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--color-accent); font-weight: 700; }
 .balken { display: block; height: 4px; border-radius: 2px; background: var(--bg-surface-elevated); margin-top: 6px; overflow: hidden; }
 .balken i { display: block; height: 100%; background: var(--gradient-knopf); }
-button.weiter .rund { display: flex; align-items: center; justify-content: center; }
+.zeile.weiter .rund { display: flex; align-items: center; justify-content: center; }
 .schlafzeile label { margin: 4px 0; }
 .schlafzeile .hinweis:empty { display: none; }
 
@@ -260,3 +260,13 @@ button.weiter .rund { display: flex; align-items: center; justify-content: cente
 .spielart { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1; }
 .spielart small { font-size: 9px; font-weight: 700; }
 #bildplatz video { display: block; width: 100%; max-height: 40dvh; margin: 0 0 10px; border-radius: 12px; background: #000; }
+.zeile.weiter { cursor: pointer; }
+/* Podcast-Namen sind Links zum Podcast; etwas höhere Tippfläche, ohne die Zeile zu vergrößern. */
+button.podlink, button.podlink:hover { display: inline; min-height: 0; margin: -6px 0; padding: 6px 0; border: 0; border-radius: 0; background: none;
+  color: var(--color-accent); font: inherit; text-align: inherit; text-transform: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Abos: Bilder oben bündig, egal wie viel Text darunter oder daneben steht. */
+.kachel { display: flex; flex-direction: column; justify-content: flex-start; align-items: center; }
+.abozeile { align-items: flex-start; }
+#aboFilter { flex: 1; min-width: 0; min-height: 40px; padding: 6px 12px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 12px; }
+.aboleiste { flex-wrap: nowrap; }

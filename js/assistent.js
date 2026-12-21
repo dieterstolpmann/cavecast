@@ -16,7 +16,8 @@
 
   async function ladeCode() {
     const antwort = await fetch('vermittler/worker.js');
-    code = (await antwort.text()).replace('__SCHLUESSEL__', schluessel());
+    // Gibt es schon einen Vermittler, MUSS dessen Schlüssel in den Code: ein neuer würde alle Eingeladenen aussperren.
+    code = (await antwort.text()).replace('__SCHLUESSEL__', einst().vermittler?.schluessel || schluessel());
     return code;
   }
 
@@ -62,6 +63,23 @@
     ladeCode().catch(() => {});
   }
 
+  // Vorhandenen Vermittler für den Geräte-Abgleich erweitern. Die Wörter in Anführungszeichen stehen so bei Cloudflare.
+  function erweitern(fehler) {
+    const name = (/\/\/([^./]+)/.exec(einst().vermittler?.adresse || '') || [])[1] || '';
+    d.innerHTML = `<h3>${t('syncEinrichten')}</h3><p class="hinweis">${t('syncNurEigner')}</p>
+      <ol class="schritte">
+        <li>${t('syncSchritt1')}<div><a class="knopf" href="https://dash.cloudflare.com/" target="_blank" rel="noopener">${t('syncOeffnen')}</a></div></li>
+        <li>${t('syncSchritt2')}</li>
+        <li>${t('syncSchritt3')}<br><strong id="cfName"></strong><div><button type="button" data-cf="bindung">${t('syncNameKopieren')}</button></div></li>
+        <li>${t('syncSchritt4')}<div><button type="button" data-cf="code">${t('cfKopieren')}</button></div></li>
+      </ol>
+      <p id="cfStatus" class="hinweis" role="status">${fehler ? t('syncFehler_' + fehler) : ''}</p>
+      <div class="knoepfe"><button type="button" class="haupt" data-cf="abgleichAn">${t('syncPruefen')}</button><button type="button" data-cf="nein">${t('cfSpaeter')}</button></div>`;
+    d.querySelector('#cfName').textContent = name ? 'Worker: ' + name : '';
+    code = '';
+    ladeCode().catch(() => {});
+  }
+
   d.addEventListener('click', async e => {
     const tun = e.target.closest('[data-cf]')?.dataset.cf;
     if (!tun) return;
@@ -74,6 +92,16 @@
         await navigator.clipboard.writeText(code || await ladeCode());
         status().textContent = t('cfKopiert');
       } catch { status().textContent = t('cfKopierFehler'); }
+    }
+    if (tun === 'bindung') {
+      try { await navigator.clipboard.writeText('SPEICHER'); status().textContent = t('syncNameKopiert'); }
+      catch { status().textContent = t('cfKopierFehler'); }
+    }
+    if (tun === 'abgleichAn') {
+      status().textContent = t('laedt');
+      const fehler = await abgleich.einschalten();
+      if (fehler) status().textContent = t('syncFehler_' + fehler);
+      else { status().textContent = '✅ ' + t('syncAn'); setTimeout(() => ende(true), 900); }
     }
     if (tun === 'pruefen') {
       const eingabe = d.querySelector('#cfAdresse').value.trim();
@@ -103,6 +131,18 @@
     },
     einrichten() { weiter = abbruch = null; anleitung(); (window.oeffneDialog || (x => x.showModal()))(d); },
     code: ladeCode,
+    erweitern(fehler, dann) { weiter = dann || null; abbruch = null; erweitern(fehler); (window.oeffneDialog || (x => x.showModal()))(d); },
+    // Nie ungefragt koppeln: ein fremder Link könnte sonst die eigenen Daten in ein fremdes Profil ziehen.
+    frageKopplung(adresse) {
+      return new Promise(antwort => {
+        weiter = () => antwort(true);
+        abbruch = () => antwort(false);
+        d.innerHTML = `<h3>${t('syncKoppeln')}</h3><p>${t('syncKoppelnText')}</p><p class="hinweis" id="cfZiel"></p>
+          <div class="knoepfe"><button type="button" class="haupt" data-cf="ja">${t('syncKoppelnJa')}</button><button type="button" data-cf="nein">${t('cfAnnehmenNein')}</button></div>`;
+        d.querySelector('#cfZiel').textContent = adresse;
+        (window.oeffneDialog || (x => x.showModal()))(d);
+      });
+    },
     einladungslink: () => einst().vermittler &&
       `${location.origin}${location.pathname}#einladung=${btoa(JSON.stringify([einst().vermittler.adresse, einst().vermittler.schluessel]))}`,
     // Wurde die App über einen Einladungslink geöffnet?
