@@ -21,7 +21,9 @@
       : JSON.stringify(x);
   // Titel und ts eines Abos ändern sich auch ohne Zutun (neuer Feed), sie zählen nicht als Änderung.
   const ohneBeiwerk = abos => abos.map(a => Object.assign({}, a, { ts: undefined, titel: undefined }));
-  const abdruck = teil => fest(teil === 'abos' ? ohneBeiwerk(D.abos) : teil === 'routine' ? D.routine : teil === 'playlists' ? D.playlists : sicherung.nurEinstellungen(D.einstellungen));
+  // Die feste Liste zählt nur mit Inhalt: dass sie angelegt oder benannt wurde, ist keine Änderung.
+  const ohneFeste = listen => listen.filter(p => p.id !== 'standard' || p.eintraege.length).map(p => p.id === 'standard' ? Object.assign({}, p, { name: undefined }) : p);
+  const abdruck = teil => fest(teil === 'abos' ? ohneBeiwerk(D.abos) : teil === 'routine' ? D.routine : teil === 'playlists' ? ohneFeste(D.playlists) : sicherung.nurEinstellungen(D.einstellungen));
 
   // ---- Schlüssel und Verschlüsselung ----
   const roh = s => new TextEncoder().encode(s);

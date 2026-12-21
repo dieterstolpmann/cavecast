@@ -295,18 +295,18 @@
     return `<div class="knoepfe"><button type="button" data-tun="zu">${esc(t('zurueck'))}</button></div>
       <h2>☰ ${esc(t('listenTitel'))}</h2><p class="hinweis">${esc(t('listenHinweis'))}</p>
       ${playlisten.alle().map(p => `<div class="zeile"><div class="haupttext"><button type="button" class="mitte" data-tun="oeffneListe" data-id="${esc(p.id)}"><span class="titel">${esc(p.name)}</span><span class="unter">${esc(listenStand(p))}</span></button></div>
-        <button type="button" class="rund haupt" data-tun="alle" data-was="pl:${esc(p.id)}" aria-label="${esc(t('alleAbspielenLang'))}">▶</button></div>`).join('') || `<p class="hinweis">${esc(t('listenLeer'))}</p>`}
+        <button type="button" class="rund haupt" data-tun="alle" data-was="pl:${esc(p.id)}" aria-label="${esc(t('alleAbspielenLang'))}">▶</button></div>`).join('')}
       ${neuListeForm()}`;
   }
   function seiteListe(p) {
     const folgen = listenFolgen(p), std = p.id === playlisten.standardId(), gehoert = folgen.some(f => store.folge(f.key).gehoert);
     return `<div class="knoepfe"><button type="button" data-tun="zeigeListen">${esc(t('zurueck'))}</button></div>
-      <div class="suchfeld"><input type="text" data-wahl="plName" data-id="${esc(p.id)}" value="${esc(p.name)}" maxlength="60" aria-label="${esc(t('listeNameFeld'))}" enterkeyhint="done"></div>
+      ${playlisten.fest(p.id) ? `<h3>${esc(p.name)}</h3>` : `<div class="suchfeld"><input type="text" data-wahl="plName" data-id="${esc(p.id)}" value="${esc(p.name)}" maxlength="60" aria-label="${esc(t('listeNameFeld'))}" enterkeyhint="done"></div>`}
       <p class="hinweis">${esc(listenStand(p))}</p>
       <div class="knoepfe"><button type="button" class="haupt" data-tun="alle" data-was="pl:${esc(p.id)}">▶ ${esc(t('alleAbspielenLang'))}</button>
         <button type="button" data-tun="plStandard" data-id="${esc(p.id)}" aria-pressed="${std}"${std ? ' disabled' : ''}>★ ${esc(t(std ? 'listeIstStandard' : 'alsStandard'))}</button>
         ${gehoert ? `<button type="button" data-tun="plGehoerte" data-id="${esc(p.id)}">${esc(t('gehoerteRaus'))}</button>` : ''}
-        <button type="button" data-tun="plLoeschen" data-id="${esc(p.id)}">🗑 ${esc(t('listeLoeschen'))}</button></div>
+        ${playlisten.fest(p.id) ? '' : `<button type="button" data-tun="plLoeschen" data-id="${esc(p.id)}">🗑 ${esc(t('listeLoeschen'))}</button>`}</div>
       <div data-liste="pl:${esc(p.id)}">${folgen.map(f => folgeZeile(aboOderKopie(f), f, true, { ziehbar: true, immerLaden: true })).join('')}</div>
       ${folgen.length ? `<p class="hinweis wischtipp">${esc(t('wischTippListe'))}</p>` : `<p class="hinweis">${esc(t('listeLeer'))}</p>`}`;
   }
@@ -322,7 +322,7 @@
     zeichne();
     melde(t(neu ? 'aufListe' : 'schonAufListe', { name: p.name }), neu ? t('rueckgaengig') : null, neu ? () => { playlisten.raus(id, [f.key]); zeichne(); } : null, 'zurueck');
   }
-  const aufStandard = f => setzeAufListe(playlisten.standard(t('listeStandardName')).id, f);
+  const aufStandard = f => setzeAufListe(playlisten.standard().id, f);
   function waehlePlaylist(f) {
     wahlFolge = f;
     wahlVonPlayer = blatt.open && blattArt === 'player';
