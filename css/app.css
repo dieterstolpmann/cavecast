@@ -296,3 +296,33 @@ input[type=text][data-wahl=plName] { font-weight: 700; font-size: 17px; }
 /* „Nach oben“, rechts über der unteren Leiste */
 #hoch { position: absolute; right: 12px; bottom: calc(100% + 12px); width: 52px; height: 52px; font-size: 24px; line-height: 1;
   background: var(--bg-surface-elevated); border: 2px solid var(--color-accent); color: var(--color-accent); box-shadow: 0 4px 14px rgba(0, 0, 0, .5); }
+
+/* Zahl der neuen Folgen oben rechts am Podcast-Bild */
+.bildbox { position: relative; display: flex; flex-direction: column; flex: none; }
+.kachel .bildbox { width: 100%; }
+.zahl { position: absolute; top: -4px; right: -4px; min-width: 21px; height: 21px; padding: 0 6px; border-radius: 11px; background: var(--color-accent); color: var(--bg-canvas);
+  font-size: 12px; font-weight: 800; line-height: 21px; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
+
+/* Folgen-Fenster: Knöpfe im Zweier-Raster */
+#folgeKnoepfe { display: grid; grid-template-columns: 1fr 1fr; }
+#folgeKnoepfe .breit { grid-column: 1 / -1; }
+
+/* Menü: Zeile mit Linien-Symbol; weitere Apps */
+.menuezeile { display: flex; width: 100%; align-items: center; gap: 10px; text-align: left; }
+.menuezeile svg { flex: none; }
+.weitereapp { align-items: flex-start; }
+.weitereapp span.bild { color: var(--color-accent); }
+.weitereapp .knopf { min-height: 36px; padding: 4px 10px; font-size: 12px; }
+
+/* Hilfe und Quellen */
+.infotext { font-size: 14px; }
+.infotext p { margin: 4px 0 10px; }
+.infotext a { color: var(--color-accent); }
+.infotext .zwischen { margin-top: 14px; font-weight: 700; }
+.geste { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
+.gestenbild { position: relative; flex: none; width: 96px; height: 38px; border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: space-between; padding: 0 7px; }
+.gestenbild.links { flex-direction: row-reverse; }
+.gestenbild b { font-size: 15px; color: #fff; }
+.gestenbild i { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg-surface-elevated); border: 1px solid var(--text-muted); border-radius: 10px; font-style: normal; font-weight: 800; }
+.gestenbild.rechts i { justify-content: flex-start; padding-left: 7px; }
+.gestenbild.links i { justify-content: flex-end; padding-right: 7px; }

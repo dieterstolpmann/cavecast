@@ -117,6 +117,14 @@
     return false;
   }
 
+  // Von Hand als gehört (oder wieder ungehört) markieren, mit Rückgängig.
+  function setzeGehoert(f) {
+    const z = store.folge(f.key), ein = !z.gehoert, vorher = { gehoert: !!z.gehoert, gehoertAm: z.gehoertAm || 0, pos: z.pos || 0 };
+    store.setzeFolge(f.key, ein ? { gehoert: true, gehoertAm: Date.now(), pos: 0 } : { gehoert: false, gehoertAm: 0 });
+    zeichne();
+    melde(t(ein ? 'gehoertMeldung' : 'ungehoertMeldung', { titel: f.titel }), t('rueckgaengig'), () => { store.setzeFolge(f.key, vorher); zeichne(); }, 'zurueck');
+  }
+
   // ---- Favoriten und Lesezeichen ----
   // Beides liegt im Folgeneintrag (store.folge), dazu eine Kopie der Angaben der Folge: so bleibt sie auch da,
   // wenn der Anbieter sie nicht mehr listet oder der Podcast abbestellt ist (z. B. zum späteren Vorspielen).
@@ -705,6 +713,13 @@
       ${liste.length ? '' : `<p class="hinweis">${esc(t('nichtsNeu'))}</p>`}`;
   }
 
+  // Zahl der neuen (nicht archivierten, noch nicht gehörten) Folgen als Marke am Podcast-Bild.
+  const neuZahl = a => folgenVon(a).filter(f => !archiviert(a, f) && !store.folge(f.key).gehoert).length;
+  function mitZahl(a, bild) {
+    const n = neuZahl(a);
+    return `<span class="bildbox">${bild}${n ? `<b class="zahl" role="img" aria-label="${esc(t('neuZahl', { n }))}">${n > 99 ? '99+' : n}</b>` : ''}</span>`;
+  }
+
   // Abos-Liste: Kacheln oder kompakt. In der Kompaktliste hat jeder Podcast unter dem Namen eine Schnellauswahl
   // (Voreinstellung, Morgenroutine, automatisch laden, Sortierung, Tempo). Verschieben: Podcast halten und schieben.
   function aboKarte(a) {
@@ -712,7 +727,7 @@
     const chip = (tun, text, an, wert) => `<button type="button" data-tun="${tun}"${wert ? ` data-v="${wert}"` : ''} class="${an ? 'da' : ''}" aria-pressed="${!!an}">${esc(text)}</button>`;
     const tempos = ['', 0.8, 1, 1.2, 1.4, 1.6, 2];
     return `<div class="abokarte" data-ziehbar data-feed="${esc(a.url)}">
-      <button type="button" class="zeile abozeile" data-tun="oeffne">${bildHtml(c?.bild, a.titel)}<span class="haupttext"><span class="titel">${esc(a.titel)}</span><span class="unter">${esc(c?.beschr || '')}</span></span></button>
+      <button type="button" class="zeile abozeile" data-tun="oeffne">${mitZahl(a, bildHtml(c?.bild, a.titel))}<span class="haupttext"><span class="titel">${esc(a.titel)}</span><span class="unter">${esc(c?.beschr || '')}</span></span></button>
       <div class="schnell" role="group" aria-label="${esc(t('schnellGruppe', { titel: a.titel }))}">
         <div class="chips">${['news', 'normal', 'serie'].map(k => chip('schnellVorgabe', t('schnell_' + k), v === k, k)).join('')}${chip('schnellEigen', '⚙ ' + t('schnell_eigen'), v === 'eigen')}</div>
         <div class="chips">${chip('schnellRoutine', '☀ ' + t('schnellRoutine'), inR)}${chip('schnellAuto', '⬇ ' + t('schnellAuto'), a.auto)}${hatVideo(a) ? chip('schnellTon', '🎧 ' + t('schnellTon'), nurTon(a)) : ''}${chip('sortUm', '⇅ ' + t(a.sort === 'alt' ? 'sort_alt' : 'sort_neu'), a.sort === 'alt')}
@@ -749,7 +764,7 @@
       ${ansicht === 'kompakt'
         ? `<div class="aboliste">${D.abos.map(aboKarte).join('')}</div>`
         : `<div class="raster">${D.abos.map(a => `<button type="button" class="kachel" data-ziehbar data-tun="oeffne" data-feed="${esc(a.url)}">
-          ${bildHtml(store.cache[a.url]?.bild, a.titel)}<span>${esc(a.titel)}</span></button>`).join('')}</div>`}
+          ${mitZahl(a, bildHtml(store.cache[a.url]?.bild, a.titel))}<span>${esc(a.titel)}</span></button>`).join('')}</div>`}
       <h2>${esc(t('podcastsDazu'))}</h2>${importKnoepfe()}`;
   }
 
@@ -848,6 +863,7 @@
     const wahl = (name, werte, ist, text) => `<select data-wahl="${name}">${werte.map(w => `<option value="${w}"${w == ist ? ' selected' : ''}>${esc(text(w))}</option>`).join('')}</select>`;
     return `<h2>${esc(t('allgemein'))}</h2>
       <div class="karte">
+        ${menueKnopf('hilfe', '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01"/>', 'hilfe')}
         <label>${esc(t('sprache'))}${wahl('sprache', Object.keys(SPRACHEN), e.sprache, s => SPRACHEN[s]._name)}</label>
         <label>${esc(t('startbildAn'))}<input type="checkbox" data-wahl="startbild"${e.startbild !== false ? ' checked' : ''}></label>
       </div>
@@ -868,18 +884,78 @@
         ${downloads.eintraege().length ? `<div class="knoepfe"><button type="button" data-tun="allesweg">${esc(t('allesLoeschen'))}</button></div>` : ''}
       </div>
       ${abgleichKarte()}
+      <div class="karte"><strong>${esc(t('castTitel'))}</strong><p class="hinweis" id="caststand">${esc(t('cast_' + cast_.stand(), { name: cast_.geraet() }))}</p></div>
+      <h2>${esc(t('datenUndInfo'))}</h2>
       <div class="karte"><strong>${esc(t('sicherungTitel'))}</strong>
         <p class="hinweis">${esc(t('sicherungText'))}</p>
         <p class="hinweis" id="sicherungStand">${esc(e.letzteSicherung ? t('sicherungZuletzt', { datum: new Date(e.letzteSicherung).toLocaleString(t('_ort'), { dateStyle: 'medium', timeStyle: 'short' }) }) : t('sicherungNie'))}</p>
+        ${dauerhaft === null ? '' : `<p class="hinweis" id="datenStand">${esc(t(dauerhaft ? 'datenBleiben' : 'datenKnapp'))}</p>`}
         <div class="knoepfe"><button type="button" class="haupt" data-tun="sicherungSpeichern">${esc(t('sicherungSpeichern'))}</button><button type="button" data-tun="sicherungEin">${esc(t('sicherungEinspielen'))}</button></div>
       </div>
+      <div class="karte">${menueKnopf('quellen', '<path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/>', 'quellen')}</div>
+      <h2>${esc(t('weitereApps'))}</h2>
+      ${weitereApps()}
       ${store.test ? `<div class="karte"><strong>${esc(t('testmodus'))}</strong>
         <p class="hinweis">${esc(t('testUhr', { zeit: new Date(store.jetzt()).toLocaleString(t('_ort')) }))}</p>
         <div class="knoepfe"><button type="button" data-tun="morgen">${esc(t('testMorgen'))}</button><button type="button" data-tun="fake">${esc(t('testFolge'))}</button>
         <button type="button" data-tun="testloeschen">${esc(t('testReset'))}</button><button type="button" data-tun="testaus">${esc(t('testAus'))}</button></div></div>` : ''}
-      <div class="karte"><strong>${esc(t('castTitel'))}</strong><p class="hinweis" id="caststand">${esc(t('cast_' + cast_.stand(), { name: cast_.geraet() }))}</p></div>
 `;
   }
+
+  // ---- Hilfe, Quellen und Lizenzen, weitere Apps ----
+  // Die Gesten als kleine Bilder: die Zeile ist ein Stück verschoben, dahinter liegt die Farbe, die man beim Wischen sieht.
+  function gestenBild(art, richtung, weit, wort) {
+    const x = WISCH[art], versatz = (weit ? 68 : 36) * (richtung === 'rechts' ? 1 : -1);
+    const pfeil = richtung === 'rechts' ? (weit ? '→→' : '→') : (weit ? '←←' : '←');
+    return `<div class="geste"><span class="gestenbild ${richtung}" style="background:${x.farbe}" aria-hidden="true"><b>${x.zeichen}</b><i style="transform:translateX(${versatz}%)">${pfeil}</i></span><span>${esc(wort)}</span></div>`;
+  }
+  const blattKopf = titel => `<div class="blattkopf"><button type="button" class="rund" data-tun="schliessen" aria-label="${esc(t('schliessen'))}">⌄</button><span>${esc(titel)}</span></div>`;
+  const abschnitt = (titel, inhalt) => `<h2>${esc(t(titel))}</h2><div class="karte">${inhalt}</div>`;
+  const absatz = schluessel => `<p>${esc(t(schluessel))}</p>`;
+  function zeigeInfoBlatt(titel, html) {
+    blattArt = 'info'; blatt.classList.add('voll');
+    fuelleBlatt(blattKopf(t(titel)) + `<div class="infotext">${html}</div>`);
+    oeffneBlatt();
+    blatt.scrollTop = 0;
+  }
+  function zeigeHilfe() {
+    zeigeInfoBlatt('hilfe',
+      abschnitt('hilfeStartT', absatz('hilfeStart'))
+      + abschnitt('hilfeFolgeT', absatz('hilfeFolge'))
+      + abschnitt('hilfeWischenT', absatz('hilfeWischen')
+        + gestenBild('playlist', 'rechts', false, t('hilfeRechts')) + gestenBild('playlistWahl', 'rechts', true, t('hilfeRechtsWeit'))
+        + gestenBild('archiv', 'links', false, t('hilfeLinks')) + gestenBild('loeschen', 'links', true, t('hilfeLinksWeit'))
+        + `<p class="zwischen">${esc(t('hilfeImArchiv'))}</p>`
+        + gestenBild('zurueck', 'rechts', false, t('hilfeArchivRechts')) + gestenBild('loeschen', 'links', false, t('hilfeArchivLinks'))
+        + `<p class="zwischen">${esc(t('hilfeInListe'))}</p>`
+        + gestenBild('raus', 'links', false, t('hilfeListeLinks')))
+      + abschnitt('hilfeSchiebenT', absatz('hilfeSchieben'))
+      + abschnitt('hilfeAbosT', absatz('hilfeAbos'))
+      + abschnitt('hilfePlayerT', absatz('hilfePlayer'))
+      + abschnitt('hilfeUnterwegsT', absatz('hilfeUnterwegs'))
+      + abschnitt('hilfeDatenT', absatz('hilfeDaten')));
+  }
+  const fremd = (adresse, wort) => `<a href="${adresse}" target="_blank" rel="noopener noreferrer">${esc(wort)}</a>`;
+  function zeigeQuellen() {
+    const quelle = (adresse, name, text) => `<p><strong>${fremd(adresse, name)}</strong><br>${esc(t(text))}</p>`;
+    zeigeInfoBlatt('quellen',
+      abschnitt('quellenInhalteT', absatz('quellenInhalte'))
+      + abschnitt('quellenDiensteT',
+        quelle('https://www.apple.com/apple-podcasts/', 'Apple Podcasts', 'quellenApple')
+        + quelle('https://fyyd.de/', 'fyyd.de', 'quellenFyyd')
+        + quelle('https://developers.google.com/cast', 'Google Cast', 'quellenCast')
+        + quelle('https://workers.cloudflare.com/', 'Cloudflare Workers', 'quellenCloudflare')
+        + quelle('https://pages.github.com/', 'GitHub Pages', 'quellenPages'))
+      + abschnitt('quellenSymboleT', `<p>${esc(t('quellenSymbole'))} ${fremd('https://lucide.dev/', 'Lucide')} (ISC), ${fremd('https://feathericons.com/', 'Feather')} (MIT). ${fremd('THIRD-PARTY-NOTICES.txt', t('quellenTexte'))}</p>`)
+      + abschnitt('quellenCodeT', `<p>${esc(t('quellenCode'))} ${fremd('https://github.com/dieterstolpmann/cavecast', 'github.com/dieterstolpmann/cavecast')}</p>`)
+      + abschnitt('quellenDatenschutzT', absatz('quellenDatenschutz')));
+  }
+  // Die Liste der anderen Apps steht in der gemeinsamen Grunddatei js/geruest.js.
+  const weitereApps = () => window.Geruest.weitere(D.einstellungen.sprache).map(x => `<div class="zeile weitereapp">
+      ${x.id === 'alle' ? `<span class="bild">${symbol('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>')}</span>` : `<img class="bild" src="img/apps/${x.id}.png" alt="" loading="lazy">`}
+      <div class="haupttext"><span class="titel">${esc(x.name)}</span><span class="unter">${esc(x.text)}</span>
+      <div class="chips">${x.links.map(([wort, adresse]) => `<a class="knopf" href="${adresse}" target="_blank" rel="noopener">${esc(wort)}</a>`).join('')}</div></div></div>`).join('');
+  const menueKnopf = (tun, pfad, wort) => `<button type="button" class="menuezeile" data-tun="${tun}">${symbol(pfad)}<span>${esc(t(wort))}</span></button>`;
 
   // ---- Zurück-Geste: eine Seite zurück statt die App zu beenden ----
   // Jede Seite, Unterseite und jedes Fenster ist ein Schritt im Browser-Verlauf.
@@ -913,6 +989,7 @@
   function zeichne() {
     if (zieh) return;   // während des Schiebens nichts unter dem Finger austauschen; danach wird neu gezeichnet
     verlauf();
+    if (blatt.open && blattArt === 'folge') aktualisiereFolge();
     document.documentElement.lang = D.einstellungen.sprache;
     $('testbalken').hidden = !store.test;
     $('testbalken').textContent = t('test');
@@ -1071,15 +1148,50 @@
     oeffneBlatt();
   }
 
-  function zeigeFolge(a, f) {
+  // Fenster einer Folge: alles, was man mit ihr tun kann, an einem Ort (Wischen bleibt als Abkürzung).
+  let folgeOffen = null;
+  function folgeKnoepfe(f) {
+    const a = abo(f.feed), z = store.folge(f.key), spielt = player.aktuell()?.key === f.key && laeuft(), bild = spielt && player.mitBild();
+    const knopf = (tun, wort, klasse = '', an) => `<button type="button" data-tun="${tun}" class="${klasse}"${an === undefined ? '' : ` aria-pressed="${!!an}"`}>${esc(wort)}</button>`;
+    const spielen = istVideo(f)
+      ? knopf('spielBild', (bild ? '⏸ ' : '▶ ') + t('video'), 'haupt') + knopf('spiel', (spielt && !bild ? '⏸ ' : '▶ ') + t('audio'), 'haupt')
+      : knopf('spiel', spielt ? '⏸ ' + t('anhalten') : '▶ ' + t('abspielen'), 'haupt breit');
+    // Abbestellte Podcasts (Favoriten) haben kein Archiv.
+    const archiv = !a ? '' : archiviert(a, f) ? knopf('holen', '↩ ' + t('wischZurueck')) : knopf('archiv', '📥 ' + t('insArchiv'));
+    return spielen + knopf('fav', (z.fav ? '★ ' : '☆ ') + t('favorit'), z.fav ? 'da' : '', !!z.fav) + archiv
+      + knopf('gehoertUm', z.gehoert ? '○ ' + t('alsUngehoert') : '✓ ' + t('alsGehoert')) + plKnopf();
+  }
+  // Nach jeder Änderung nur die Knöpfe erneuern, damit die Shownotes nicht springen.
+  function aktualisiereFolge() {
+    const box = $('folgeKnoepfe');
+    if (!box) return;
+    const a = abo(box.dataset.feed);
+    const f = (a && folgenVon(a).find(x => x.key === box.dataset.key)) || folgeZu(box.dataset.key) || folgeOffen;
+    if (f) box.innerHTML = folgeKnoepfe(f);
+  }
+  function zeigeFolge(a, f, liste) {
     blattArt = 'folge'; blatt.classList.remove('voll');
+    folgeOffen = f;
     fuelleBlatt(`${bildHtml(f.bild, a.titel, 'bild gross')}<h3>${esc(f.titel)}</h3>
       <p class="hinweis">${[podLink(a.url, a.titel), esc(datum(f.datum)), esc(minuten(f.dauer))].filter(Boolean).join(' · ')}</p>
-      <div class="knoepfe" data-feed="${esc(a.url)}" data-key="${esc(f.key)}">${plKnopf()}</div>
+      <div class="werkzeuge" id="folgeKnoepfe" data-feed="${esc(a.url)}" data-key="${esc(f.key)}"${liste ? ` data-liste="${esc(liste)}"` : ''}>${folgeKnoepfe(f)}</div>
       <div class="notizen" data-feed="${esc(a.url)}" data-key="${esc(f.key)}">${notizenHtml(f)}</div><div class="knoepfe"><button type="button" data-tun="schliessen">${esc(t('schliessen'))}</button></div>`);
     oeffneBlatt();
     zeigeNotizen(f);
   }
+
+  // Die Meldung mit „Rückgängig“ liegt hinter einem offenen Fenster: darum vorher schließen.
+  const schliesseFolge = k => { if (k.closest('#folgeKnoepfe')) blatt.close(); };
+
+  // Den Browser bitten, die Daten auch bei knappem Speicher zu behalten. Einmal je Start, erst wenn es Abos gibt.
+  let dauerhaft = null, gefragt = false;
+  async function behalteDaten() {
+    if (gefragt || !D.abos.length || !navigator.storage?.persist) return;
+    gefragt = true;
+    try { dauerhaft = await navigator.storage.persisted() || await navigator.storage.persist(); } catch { return; }
+    if (seite === 'einstellungen') zeichne();
+  }
+  addEventListener('gesichert', e => { if (e.detail.includes('abos')) behalteDaten(); });
 
   // ---- Sicherung als Datei ----
   let sicherungWartet = null;
@@ -1201,10 +1313,11 @@
     else if (tun === 'spiel' && f) { if (istVideo(f)) spieleVideofolge(f, false); else spieleZeile(f); }
     else if (tun === 'spielBild' && f) spieleVideofolge(f, true);
     else if (tun === 'bildUm') player.schalte(!player.mitBild());
-    else if (tun === 'info' && f) zeigeFolge(a || aboOderKopie(f), f);
+    else if (tun === 'info' && f) zeigeFolge(a || aboOderKopie(f), f, inListe?.dataset.liste);
     else if (tun === 'zumPodcast') zumPodcast(k.dataset.ziel);
     else if (tun === 'aeltere' && a) ladeAeltere(a);
-    else if (tun === 'archiv' && f) setzeArchiv(f, true);
+    else if (tun === 'archiv' && f) { schliesseFolge(k); setzeArchiv(f, true); }
+    else if (tun === 'gehoertUm' && f) { schliesseFolge(k); setzeGehoert(f); }
     else if (tun === 'ausArchiv' && f) loescheAusArchiv(f);
     else if (tun === 'archivUm') { archivAuf = !archivAuf; zeichne(); }
     else if (tun === 'rueckgaengig') { const r = rueckgaengig; rueckgaengig = null; $('meldung').hidden = true; r?.(); }
@@ -1219,7 +1332,7 @@
     else if (tun === 'syncAnleitung') assistent.erweitern(abgleich.stand().fehler, () => zeichne());
     else if (tun === 'einladung') navigator.clipboard.writeText(assistent.einladungslink()).then(() => melde(t('cfEinladungOk')), () => melde(t('cfKopierFehler')));
     else if (tun === 'allesweg') downloads.alleLoeschen();
-    else if (tun === 'holen' && f) setzeArchiv(f, false);
+    else if (tun === 'holen' && f) { schliesseFolge(k); setzeArchiv(f, false); }
     else if (tun === 'routine') starteRoutine();
     else if (tun === 'einst') { einstOffen = true; zeichne(); scrollTo(0, 0); }
     else if (tun === 'zuEinst') { einstOffen = false; zeichne(); scrollTo(0, 0); }
@@ -1272,6 +1385,8 @@
     else if (tun === 'vor1') player.zurueck();
     else if (tun === 'nach1') player.weiter();
     else if (tun === 'schliessen') blatt.close();
+    else if (tun === 'hilfe') zeigeHilfe();
+    else if (tun === 'quellen') zeigeQuellen();
     else if (tun === 'version') {
       clearTimeout(tippUhr);
       tippUhr = setTimeout(() => { tipps = 0; }, 2000);
@@ -1600,6 +1715,7 @@
   history.replaceState(navStand(), '');
   zeichne();
   raeumeNachgeladeneAuf();
+  behalteDaten();
   aktualisiere(false);
   downloads.bereit.then(zeichne);
   assistent.nimmEinladung().then(ok => { if (ok) { melde(t('cfOk')); aktualisiere(true); } });
