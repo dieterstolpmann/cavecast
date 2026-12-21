@@ -221,7 +221,7 @@
       await Promise.race([laufend, new Promise(r => setTimeout(r, 10000))]);
     }
     const r = routine();
-    if (r.liste.length) player.spiele(r.liste); else melde(t('routineLeer'));
+    if (r.liste.length) { player.spiele(r.liste); zeigeWennBild(); } else melde(t('routineLeer'));
   }
 
   async function abonniere(url, vorgabe = {}) {
@@ -372,6 +372,14 @@
     }
   }
 
+  // Videofolgen haben zwei Knöpfe (links mit Bild, rechts nur Ton), alles andere einen.
+  const istVideo = f => !!f.typ?.startsWith('video');
+  function spielKnoepfe(f) {
+    if (!istVideo(f)) return `<button type="button" class="rund haupt" data-tun="spiel" aria-label="${esc(t('abspielen'))}">▶</button>`;
+    const knopf = (tun, klasse, wort, lang) => `<button type="button" class="rund spielart${klasse}" data-tun="${tun}" aria-label="${esc(t(lang))}"><span aria-hidden="true">▶</span><small>${esc(t(wort))}</small></button>`;
+    return knopf('spielBild', '', 'video', 'spielVideo') + knopf('spiel', ' haupt', 'audio', 'spielAudio');
+  }
+
   function folgeZeile(a, f, mitBild = true) {
     const z = store.folge(f.key), weg = archiviert(a, f);
     const info = [mitBild ? a.titel : '', datum(f.datum), minuten(f.dauer), z.gehoert ? t('gehoert') : (z.pos ? uhr(z.pos) : '')].filter(Boolean).join(' · ');
@@ -379,7 +387,7 @@
       ${mitBild ? bildHtml(f.bild, a.titel) : ''}
       <div class="haupttext"><button type="button" class="mitte" data-tun="info"><span class="titel">${esc(f.titel)}</span><span class="unter">${f.typ.startsWith('video') ? `<span class="video">${esc(t('video'))}</span> ` : ''}${esc(info)}</span></button>
       <div class="chips">${weg ? '' : ladeKnopf(f)}<button type="button" class="stern${z.fav ? ' da' : ''}" data-tun="fav" aria-label="${esc(t('favorit'))}" aria-pressed="${!!z.fav}">${z.fav ? '★' : '☆'}</button></div></div>
-      <button type="button" class="rund haupt" data-tun="spiel" aria-label="${esc(t('abspielen'))}">▶</button>
+      ${spielKnoepfe(f)}
     </div>`;
   }
 
@@ -567,6 +575,8 @@
         <label>${esc(t('tempo'))}${wahl('tempo', [0.8, 1, 1.2, 1.4, 1.6, 2], e.tempo, w => w + '×')}</label>
         <label>${esc(t('sprungZ'))}${wahl('sprungZ', [5, 10, 15, 30], e.sprungZ, w => t('sekunden', { n: w }))}</label>
         <label>${esc(t('sprungV'))}${wahl('sprungV', [15, 30, 45, 60], e.sprungV, w => t('sekunden', { n: w }))}</label>
+        <label>${esc(t('videoNurTon'))}<input type="checkbox" data-wahl="videoNurTon"${e.videoNurTon !== false ? ' checked' : ''}></label>
+        <p class="hinweis">${esc(t('videoNurTonHinweis'))}</p>
       </div>
       <div class="karte"><strong>${esc(t('herunterladenTitel'))}</strong>
         <p class="hinweis">${esc(e.vermittler ? t('cfVerbunden', { adresse: e.vermittler.adresse }) : t('cfNicht'))}</p>
@@ -668,6 +678,22 @@
     if (blatt.open && blattArt === 'player') aktualisierePlayer();
   }
 
+  // Das Video-Element muss im Fenster liegen, damit man es sieht. Vor jedem Neuaufbau kommt es heraus, sonst ginge es dabei verloren.
+  // Das Umhängen in einem Zug hält die Wiedergabe nicht an.
+  function fuelleBlatt(html) {
+    player.bild.hidden = true;
+    document.body.append(player.bild);
+    blatt.innerHTML = html;
+  }
+  function zeigeWennBild() {
+    if (player.mitBild()) { zeigePlayer(); oeffneBlatt(); }
+  }
+  // Ein Tipp auf „▶ Video“ oder „▶ Audio“. Läuft die Folge schon, bleibt die Reihe (z. B. die Morgenroutine) erhalten.
+  function spieleVideofolge(f, bild) {
+    if (player.aktuell()?.key === f.key && !cast_.aktiv()) player.schalte(bild); else player.spiele([f], 0, bild);
+    zeigeWennBild();
+  }
+
   // Große Wiedergabeseite. Sie wird nur einmal pro Folge ganz aufgebaut; danach ändern sich nur Knöpfe und Listen,
   // damit lange Shownotes beim Pausieren nicht nach oben springen.
   function zeigePlayer() {
@@ -676,11 +702,13 @@
     blattArt = 'player';
     blatt.classList.add('voll');
     blatt.dataset.key = f.key;
+    const sichtbar = player.mitBild();
+    blatt.dataset.art = sichtbar ? 'bild' : 'ton';
     const z = store.folge(f.key), ab = abo(f.feed), eigen = ab?.tempo !== undefined;
     const tempi = [0.8, 1, 1.2, 1.4, 1.6, 2], ist = player.tempoFuer(f);
     if (!tempi.includes(ist)) tempi.push(ist);
-    blatt.innerHTML = `<div class="blattkopf"><button type="button" class="rund" data-tun="schliessen" aria-label="${esc(t('schliessen'))}">⌄</button><span>${esc(t('laeuftJetzt'))}</span></div>
-      ${bildHtml(f.bild, f.podcast, 'bild gross')}
+    fuelleBlatt(`<div class="blattkopf"><button type="button" class="rund" data-tun="schliessen" aria-label="${esc(t('schliessen'))}">⌄</button><span>${esc(t('laeuftJetzt'))}</span></div>
+      ${sichtbar ? '<div id="bildplatz"></div>' : bildHtml(f.bild, f.podcast, 'bild gross')}
       <h3>${esc(f.titel)}</h3><p class="hinweis">${esc(f.podcast)}</p>
       <input id="schieber" type="range" min="0" max="1000" value="0" aria-label="Position"><div class="zeiten"><span id="jetztZeit"></span><span id="ganzZeit"></span></div>
       <div class="steuer"><button type="button" class="rund" data-tun="vor1" aria-label="${esc(t('vorigeFolge'))}">⏮</button><button type="button" class="rund" data-tun="springZ" aria-label="${esc(t('sekundenZurueck', { n: D.einstellungen.sprungZ }))}">−${D.einstellungen.sprungZ}</button>
@@ -689,6 +717,7 @@
       <div class="werkzeuge" data-feed="${esc(f.feed)}" data-key="${esc(f.key)}">
         <button type="button" id="favKnopf" data-tun="fav" class="${z.fav ? 'da' : ''}" aria-pressed="${!!z.fav}">${z.fav ? '★' : '☆'} ${esc(t('favorit'))}</button>
         <button type="button" data-tun="lzSetzen">🔖 ${esc(t('lzSetzen'))}</button>
+        ${istVideo(f) && !cast_.aktiv() ? `<button type="button" data-tun="bildUm">${sichtbar ? '🎧 ' + esc(t('umTon')) : '🎬 ' + esc(t('umBild'))}</button>` : ''}
       </div>
       <div class="karte tempozeile" data-feed="${esc(f.feed)}">
         <label>${esc(t('tempo'))}<select data-wahl="tempoPlayer">${tempi.sort((x, y) => x - y).map(w => `<option value="${w}"${w === ist ? ' selected' : ''}>${w}×</option>`).join('')}</select></label>
@@ -698,7 +727,12 @@
         <p class="hinweis" id="schlafRest">${esc(schlafText())}</p></div>
       <div id="lzListe">${lzZeilen(f.key)}</div>
       <h2>${esc(t('notizenTitel'))}</h2>
-      <div class="notizen">${notizenHtml(f)}</div>`;
+      <div class="notizen">${notizenHtml(f)}</div>`);
+    if (sichtbar) {
+      player.bild.poster = f.bild || '';
+      player.bild.hidden = false;
+      $('bildplatz').append(player.bild);
+    }
     zeichneZeit();
   }
 
@@ -707,7 +741,7 @@
   function aktualisierePlayer() {
     const f = player.aktuell();
     if (!f) return;
-    if (blatt.dataset.key !== f.key || !$('spielKnopf')) return zeigePlayer();
+    if (blatt.dataset.key !== f.key || blatt.dataset.art !== (player.mitBild() ? 'bild' : 'ton') || !$('spielKnopf')) return zeigePlayer();
     const z = store.folge(f.key);
     $('spielKnopf').textContent = laeuft() ? '⏸' : '▶';
     $('favKnopf').textContent = (z.fav ? '★ ' : '☆ ') + t('favorit');
@@ -735,18 +769,18 @@
       return;
     }
     blattArt = 'cast'; blatt.classList.remove('voll');
-    blatt.innerHTML = `<h3>${esc(t('castHilfeTitel'))}</h3>
+    fuelleBlatt(`<h3>${esc(t('castHilfeTitel'))}</h3>
       <ol class="hilfe">${['castTipp1', 'castTipp2', 'castTipp3'].map(k => `<li>${esc(t(k))}</li>`).join('')}</ol>
       <p class="hinweis">${esc(t('castMeldung', { grund: t('cast_' + cast_.stand(), { name: '' }) + ' (' + grund + ')' }))}</p>
-      <div class="knoepfe"><button type="button" data-tun="schliessen">${esc(t('schliessen'))}</button></div>`;
+      <div class="knoepfe"><button type="button" data-tun="schliessen">${esc(t('schliessen'))}</button></div>`);
     oeffneBlatt();
   }
 
   function zeigeFolge(a, f) {
     blattArt = 'folge'; blatt.classList.remove('voll');
-    blatt.innerHTML = `${bildHtml(f.bild, a.titel, 'bild gross')}<h3>${esc(f.titel)}</h3>
+    fuelleBlatt(`${bildHtml(f.bild, a.titel, 'bild gross')}<h3>${esc(f.titel)}</h3>
       <p class="hinweis">${esc([a.titel, datum(f.datum), minuten(f.dauer)].filter(Boolean).join(' · '))}</p>
-      <div class="notizen">${notizenHtml(f)}</div><div class="knoepfe"><button type="button" data-tun="schliessen">${esc(t('schliessen'))}</button></div>`;
+      <div class="notizen">${notizenHtml(f)}</div><div class="knoepfe"><button type="button" data-tun="schliessen">${esc(t('schliessen'))}</button></div>`);
     oeffneBlatt();
   }
 
@@ -774,11 +808,11 @@
     sicherungWartet = r;
     blattArt = 'sicherung'; blatt.classList.remove('voll');
     const von = r.erstellt && !isNaN(Date.parse(r.erstellt)) ? new Date(r.erstellt).toLocaleString(t('_ort'), { dateStyle: 'medium', timeStyle: 'short' }) : '?';
-    blatt.innerHTML = `<h3>${esc(t('sicherungFrage'))}</h3>
+    fuelleBlatt(`<h3>${esc(t('sicherungFrage'))}</h3>
       <p>${esc(t('sicherungInhalt', Object.assign({ datum: von }, r.zahlen)))}</p>
       ${r.verworfen ? `<p class="hinweis">${esc(t('sicherungVerworfen', { n: r.verworfen }))}</p>` : ''}
       <p class="hinweis">${esc(t('sicherungWarnung'))}</p>
-      <div class="knoepfe"><button type="button" class="haupt" data-tun="sicherungJa">${esc(t('sicherungJa'))}</button><button type="button" data-tun="schliessen">${esc(t('sicherungNein'))}</button></div>`;
+      <div class="knoepfe"><button type="button" class="haupt" data-tun="sicherungJa">${esc(t('sicherungJa'))}</button><button type="button" data-tun="schliessen">${esc(t('sicherungNein'))}</button></div>`);
     oeffneBlatt();
   }
 
@@ -821,10 +855,10 @@
     else if (tun === 'lzSpring' && lzEl) {
       const key = lzEl.dataset.lzkey, pos = store.folge(key).lz.find(x => x.id === Number(lzEl.dataset.lzid))?.pos ?? 0, ziel = folgeZu(key);
       if (player.aktuell()?.key === key) player.springeZu(pos);
-      else if (ziel) { store.setzeFolge(key, { pos }); player.spiele([ziel]); }
+      else if (ziel) { store.setzeFolge(key, { pos }); player.spiele([ziel]); zeigeWennBild(); }
     }
     else if (tun === 'routineUm') { routineAuf = !routineAuf; zeichne(); }
-    else if (tun === 'weiterhoeren') { const w = weiterFolge(); if (w) { if (player.aktuell()?.key === w.key) player.umschalten(); else player.spiele([w]); } }
+    else if (tun === 'weiterhoeren') { const w = weiterFolge(); if (w) { if (player.aktuell()?.key === w.key) player.umschalten(); else { player.spiele([w]); zeigeWennBild(); } } }
     else if (tun === 'sicherungSpeichern') speichereSicherung();
     else if (tun === 'sicherungEin') $('sicherungDatei').click();
     else if (tun === 'sicherungJa') uebernimmSicherung();
@@ -835,7 +869,9 @@
     else if (tun === 'schnellAuto' && a) { setzeAuto(a, !a.auto); zeichne(); }
     else if (tun === 'zeigeFav') { offen = '*fav'; zeichne(); scrollTo(0, 0); }
     else if (tun === 'zeigeLz') { offen = '*lz'; zeichne(); scrollTo(0, 0); }
-    else if (tun === 'spiel' && f) player.spiele([f]);
+    else if (tun === 'spiel' && f) { if (istVideo(f)) spieleVideofolge(f, false); else player.spiele([f]); }
+    else if (tun === 'spielBild' && f) spieleVideofolge(f, true);
+    else if (tun === 'bildUm') player.schalte(!player.mitBild());
     else if (tun === 'info' && f) zeigeFolge(a, f);
     else if (tun === 'archiv' && f) setzeArchiv(f, true);
     else if (tun === 'ausArchiv' && f) loescheAusArchiv(f);
@@ -1127,6 +1163,7 @@
       if (e.target.checked) a.tempo = player.tempoFuer(player.aktuell()); else delete a.tempo;
       a.ts = Date.now(); store.sichern('abos'); player.neuTempo();
     }
+    else if (w === 'videoNurTon') { D.einstellungen.videoNurTon = e.target.checked; store.sichern('einstellungen'); }
     else { D.einstellungen[w] = w === 'sprache' ? e.target.value : Number(e.target.value); store.sichern('einstellungen'); }
     e.target.blur();
     zeichne();

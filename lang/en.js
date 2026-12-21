@@ -2,7 +2,9 @@ window.SPRACHEN = window.SPRACHEN || {};
 window.SPRACHEN.en = {
   _name: 'English', _ort: 'en-GB',
   splashZweck: 'Your podcasts and videocasts: morning routine, archive and casting to your speakers.',
-  splashSlogan: 'Our cave on air', splashHold: 'Hold', splashFuss: '2026 by Dieter Stolpmann with Claude Code', video: 'Video',
+  splashSlogan: 'Our cave on air', splashHold: 'Hold', splashFuss: '2026 by Dieter Stolpmann with Claude Code', video: 'Video', audio: 'Audio', spielVideo: 'Play with video', spielAudio: 'Play audio only',
+  umBild: 'With video', umTon: 'Audio only', videoNurTon: 'Video episodes as audio only',
+  videoNurTonHinweis: 'Applies to the morning routine and everything that continues on its own. “▶ Video” and “▶ Audio” work for every video episode. Data usage stays the same.',
   herunterladen: 'Download', geladen: 'Saved', laedtKurz: 'Loading', autoLaden: 'Download new episodes automatically',
   herunterladenTitel: 'Downloads', speicher: '{n} episodes saved · {mb} MB', allesLoeschen: 'Delete all files',
   autoGesperrt: '{name}: automatic downloads need the relay.',

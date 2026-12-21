@@ -1,5 +1,5 @@
 // Hält die App selbst offline bereit. Netz geht immer vor, der Speicher ist nur der Ersatz.
-const LAGER = 'cavecast-8-1';
+const LAGER = 'cavecast-8-2';
 const DATEIEN = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'img/icon-512.png', 'img/icon-192.png',
   'js/marke.js', 'js/store.js', 'js/splash.js', 'js/feeds.js', 'js/suche.js', 'js/downloads.js', 'js/assistent.js', 'js/player.js', 'js/cast.js', 'js/sicherung.js', 'js/app.js',
   'lang/de.js', 'lang/en.js', 'vermittler/worker.js'];

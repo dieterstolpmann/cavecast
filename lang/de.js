@@ -2,7 +2,9 @@ window.SPRACHEN = window.SPRACHEN || {};
 window.SPRACHEN.de = {
   _name: 'Deutsch', _ort: 'de-DE',
   splashZweck: 'Deine Podcasts und Videocasts: Morgenroutine, Archiv und Cast auf deine Lautsprecher.',
-  splashSlogan: 'Unsere Höhle auf Sendung', splashHold: 'Hold', splashFuss: '2026 by Dieter Stolpmann with Claude Code', video: 'Video',
+  splashSlogan: 'Unsere Höhle auf Sendung', splashHold: 'Hold', splashFuss: '2026 by Dieter Stolpmann with Claude Code', video: 'Video', audio: 'Audio', spielVideo: 'Mit Video abspielen', spielAudio: 'Nur Audio abspielen',
+  umBild: 'Mit Video', umTon: 'Nur Audio', videoNurTon: 'Videofolgen nur als Audio',
+  videoNurTonHinweis: 'Gilt für die Morgenroutine und alles, was von allein weiterläuft. „▶ Video“ und „▶ Audio“ gehen bei jeder Videofolge. Die Datenmenge bleibt gleich.',
   herunterladen: 'Laden', geladen: 'Geladen', laedtKurz: 'Lädt', autoLaden: 'Neue Folgen automatisch laden',
   herunterladenTitel: 'Herunterladen', speicher: '{n} Folgen gespeichert · {mb} MB', allesLoeschen: 'Alle Dateien löschen',
   autoGesperrt: '{name}: Automatisches Laden braucht den Vermittler.',

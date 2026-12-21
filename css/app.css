@@ -255,3 +255,8 @@ button.weiter { width: 100%; text-align: left; color: inherit; font-weight: 400;
 button.weiter .rund { display: flex; align-items: center; justify-content: center; }
 .schlafzeile label { margin: 4px 0; }
 .schlafzeile .hinweis:empty { display: none; }
+
+/* Videofolgen: zwei Knöpfe mit Wort darunter, Bild auf der Wiedergabeseite */
+.spielart { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1; }
+.spielart small { font-size: 9px; font-weight: 700; }
+#bildplatz video { display: block; width: 100%; max-height: 40dvh; margin: 0 0 10px; border-radius: 12px; background: #000; }
