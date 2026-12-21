@@ -639,7 +639,7 @@
       <h2 class="mitknopf"><span>${esc(t('neu'))} (${sichtbar.length})</span><button type="button" class="sortknopf" data-tun="sortUm" data-feed="${esc(a.url)}">⇅ ${esc(t('sort_' + (a.sort === 'alt' ? 'alt' : 'neu')))}</button></h2>
       ${sichtbar.map(f => folgeZeile(a, f, false)).join('') || `<p class="hinweis">${esc(t('nichtsNeu'))}</p>`}
       ${sichtbar.length ? `<p class="hinweis wischtipp">${esc(t('wischTippNeu'))}</p>` : ''}
-      ${weg.length ? `<h2><button type="button" class="archivkopf" data-tun="archivUm" aria-expanded="${archivAuf}"><span>${archivAuf ? '▾' : '▸'}</span> ${esc(t('archiv'))} (${weg.length})</button></h2>${archivAuf ? weg.map(f => folgeZeile(a, f, false)).join('') + `<p class="hinweis wischtipp">${esc(t('wischTippArchiv'))}</p>` : ''}` : ''}
+      ${weg.length ? `<h2><button type="button" class="archivkopf" data-tun="archivUm" aria-expanded="${archivAuf}"><span>${archivAuf ? '▾' : '▸'}</span> ${esc(t('archiv'))} (${weg.length})</button></h2>${archivAuf ? `<div class="archivblock">${weg.map(f => folgeZeile(a, f, false)).join('')}</div><p class="hinweis wischtipp">${esc(t('wischTippArchiv'))}</p>` : ''}` : ''}
       <div class="knoepfe" data-feed="${esc(a.url)}"><button type="button" class="breit" data-tun="aeltere"${holtAeltere ? ' disabled' : ''}>${holtAeltere === a.url ? '⏳ ' + esc(t('laedtKurz')) : '⤓ ' + esc(t('aeltereLaden'))}</button></div>`;
   }
 
