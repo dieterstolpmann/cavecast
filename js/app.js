@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   const inhalt = $('inhalt'), blatt = $('blatt');
   const TAG = 86400000;
-  let seite = 'heute', offen = null, bauen = false, mehrOffen = false, laedt = 0, laufend = null, blattArt = '', archivAuf = false, einstOffen = false, routineAuf = false, aboSort = false;
+  let seite = 'heute', offen = null, bauen = false, mehrOffen = false, laedt = 0, laufend = null, blattArt = '', archivAuf = false, einstOffen = false, routineAuf = false;
 
   // Untere Leiste wie beim CAVEplanner: Linien-Symbol mit kleinem Wort, „Menü“ ganz rechts.
   const symbol = i => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${i}</svg>`;
@@ -16,7 +16,7 @@
   ];
 
   // Stand der Suche, bleibt beim Seitenwechsel erhalten.
-  const fund = { begriff: '', treffer: null, laeuft: false, fehler: false, holt: new Set() };
+  const fund = { begriff: '', treffer: null, laeuft: false, fehler: false, holt: new Set(), modus: '', grund: '' };
 
   const t = (k, werte = {}) => {
     let s = SPRACHEN[D.einstellungen.sprache]?.[k] ?? SPRACHEN.de[k] ?? k;
@@ -260,11 +260,25 @@
   const sprachChips = () => `${SPRACHEN_SUCHE.map(([w, n]) => `<button type="button" class="${suchSprachen().includes(w) ? 'da' : ''}" data-tun="suchSprache" data-s="${w}" aria-pressed="${suchSprachen().includes(w)}">${esc(n)}</button>`).join('')}<button type="button" class="${suchSprachen().length ? '' : 'da'}" data-tun="suchSprache" data-s="*" aria-pressed="${!suchSprachen().length}">${esc(t('alleSprachen'))}</button>`;
 
   async function sucheNach(begriff) {
-    Object.assign(fund, { begriff, treffer: null, laeuft: true, fehler: false });
+    Object.assign(fund, { begriff, treffer: null, laeuft: true, fehler: false, modus: '', grund: '' });
     zeichne();
     const sprache = suchSprachen(), nummer = fund.nummer = (fund.nummer || 0) + 1;
     try {
       const treffer = await suche.finde(begriff, sprache);
+      if (nummer === fund.nummer) Object.assign(fund, { treffer, laeuft: false });
+    } catch {
+      if (nummer === fund.nummer) Object.assign(fund, { laeuft: false, fehler: true });
+    }
+    zeichne();
+  }
+
+  // Ähnliche Podcasts (Empfehlungen von fyyd): zu allen eigenen Abos (modus „passend“) oder zu einem einzelnen Treffer (modus „zu“).
+  async function sucheAehnliche(quellen, modus, grund) {
+    Object.assign(fund, { treffer: null, laeuft: true, fehler: false, modus, grund });
+    zeichne();
+    const nummer = fund.nummer = (fund.nummer || 0) + 1;
+    try {
+      const treffer = await suche.aehnliche(quellen, { schon: D.abos.map(a => a.url), sprachen: suchSprachen() });
       if (nummer === fund.nummer) Object.assign(fund, { treffer, laeuft: false });
     } catch {
       if (nummer === fund.nummer) Object.assign(fund, { laeuft: false, fehler: true });
@@ -282,12 +296,20 @@
     zeichne();
   }
 
+  // Über den Treffern: der Knopf „Passend zu meinen Podcasts“, oder die Überschrift, wenn gerade Empfehlungen gezeigt werden.
+  function passendKopf() {
+    const knopf = D.abos.length ? `<div class="chips passend"><button type="button" data-tun="aehnlichPassend" class="${fund.modus === 'passend' ? 'da' : ''}" aria-pressed="${fund.modus === 'passend'}">✨ ${esc(t('aehnlichKnopf'))}</button></div><p class="hinweis klein">${esc(t('aehnlichInfo'))}</p>` : '';
+    const titel = fund.modus ? `<h2>✨ ${esc(fund.modus === 'zu' ? t('aehnlichTitelZu', { name: fund.grund }) : t('aehnlichTitelPassend'))}</h2>` : '';
+    return knopf + titel;
+  }
+
   function trefferHtml() {
-    if (fund.laeuft) return `<p class="hinweis">${esc(t('sucht'))}</p>`;
-    if (fund.fehler) return `<p class="hinweis">${esc(t('sucheFehler'))}</p>`;
-    if (!fund.treffer) return `<p class="hinweis">${esc(t('sucheTipp'))}</p>`;
-    if (!fund.treffer.length) return `<p class="hinweis">${esc(t('nichtsGefunden'))}</p>`;
-    return fund.treffer.map((tr, i) => {
+    const kopf = passendKopf();
+    if (fund.laeuft) return `${kopf}<p class="hinweis">${esc(t('sucht'))}</p>`;
+    if (fund.fehler) return `${kopf}<p class="hinweis">${esc(t('sucheFehler'))}</p>`;
+    if (!fund.treffer) return `${kopf}<p class="hinweis">${esc(t('sucheTipp'))}</p>`;
+    if (!fund.treffer.length) return `${kopf}<p class="hinweis">${esc(t(fund.modus ? 'aehnlichLeer' : 'nichtsGefunden'))}</p>`;
+    return kopf + fund.treffer.map((tr, i) => {
       const drin = !!abo(tr.feed), inR = D.routine.includes(tr.feed);
       const knopf = fund.holt.has(tr.feed) ? `<button type="button" disabled>⏳ ${esc(t('laedtKurz'))}</button>`
         : drin ? `<button type="button" class="da" disabled>✔ ${esc(t('abonniert'))}</button>
@@ -295,7 +317,8 @@
           : `<button type="button" class="haupt" data-tun="abonnieren" data-treffer="${i}">＋ ${esc(t('abonnieren'))}</button>`;
       return `<div class="zeile">${bildHtml(tr.bild, tr.titel)}<div class="haupttext">
         <span class="titel">${esc(tr.titel)}</span><span class="unter">${esc([tr.autor, tr.genre].filter(Boolean).join(' · '))}</span>
-        <div class="chips">${knopf}</div></div></div>`;
+        ${fund.modus === 'passend' && tr.wegen?.length ? `<span class="unter">${esc(t('aehnlichWie', { namen: tr.wegen.slice(0, 2).join(', ') }))}</span>` : ''}
+        <div class="chips">${knopf}<button type="button" data-tun="aehnlichZu" data-treffer="${i}">✨ ${esc(t('aehnlichChip'))}</button></div></div></div>`;
     }).join('');
   }
 
@@ -435,14 +458,19 @@
       ${liste.map(f => folgeZeile(abo(f.feed), f)).join('') || `<p class="hinweis">${esc(t('nichtsNeu'))}</p>`}`;
   }
 
-  // Abos-Liste: Kacheln oder kompakt (Bild, Name, Kurzbeschreibung). Beim Umsortieren immer kompakt, mit Griff ≡ und Pfeilen.
-  function aboZeile(a, i, sortieren) {
-    const c = store.cache[a.url];
-    const kopf = `${bildHtml(c?.bild, a.titel)}<span class="haupttext"><span class="titel">${esc(a.titel)}</span><span class="unter">${esc(c?.beschr || '')}</span></span>`;
-    if (!sortieren) return `<button type="button" class="zeile abozeile" data-tun="oeffne" data-feed="${esc(a.url)}">${kopf}</button>`;
-    return `<div class="zeile abozeile sortier" data-feed="${esc(a.url)}">${kopf}
-      <div class="pfeile"><button type="button" data-tun="aboHoch" aria-label="${esc(t('aboHoch'))}"${i === 0 ? ' disabled' : ''}>↑</button><button type="button" data-tun="aboRunter" aria-label="${esc(t('aboRunter'))}"${i === D.abos.length - 1 ? ' disabled' : ''}>↓</button></div>
-      <button type="button" class="griff" data-griff aria-label="${esc(t('aboGriff'))}">≡</button></div>`;
+  // Abos-Liste: Kacheln oder kompakt. In der Kompaktliste hat jeder Podcast unter dem Namen eine Schnellauswahl
+  // (Voreinstellung, Morgenroutine, automatisch laden, Sortierung, Tempo). Verschieben: Podcast halten und schieben.
+  function aboKarte(a) {
+    const c = store.cache[a.url], v = vorgabeVon(a), inR = D.routine.includes(a.url);
+    const chip = (tun, text, an, wert) => `<button type="button" data-tun="${tun}"${wert ? ` data-v="${wert}"` : ''} class="${an ? 'da' : ''}" aria-pressed="${!!an}">${esc(text)}</button>`;
+    const tempos = ['', 0.8, 1, 1.2, 1.4, 1.6, 2];
+    return `<div class="abokarte" data-ziehbar data-feed="${esc(a.url)}">
+      <button type="button" class="zeile abozeile" data-tun="oeffne">${bildHtml(c?.bild, a.titel)}<span class="haupttext"><span class="titel">${esc(a.titel)}</span><span class="unter">${esc(c?.beschr || '')}</span></span></button>
+      <div class="schnell" role="group" aria-label="${esc(t('schnellGruppe', { titel: a.titel }))}">
+        <div class="chips">${['news', 'normal', 'serie'].map(k => chip('schnellVorgabe', t('schnell_' + k), v === k, k)).join('')}${chip('schnellEigen', '⚙ ' + t('schnell_eigen'), v === 'eigen')}</div>
+        <div class="chips">${chip('schnellRoutine', '☀ ' + t('schnellRoutine'), inR)}${chip('schnellAuto', '⬇ ' + t('schnellAuto'), a.auto)}${chip('sortUm', '⇅ ' + t(a.sort === 'alt' ? 'sort_alt' : 'sort_neu'), a.sort === 'alt')}
+          <select data-wahl="tempoPod" aria-label="${esc(t('tempoPodcast'))}">${tempos.map(w => `<option value="${w}"${String(w) === String(a.tempo ?? '') ? ' selected' : ''}>${esc(w === '' ? t('schnellTempoStd') : t('schnellTempo', { w }))}</option>`).join('')}</select></div>
+      </div></div>`;
   }
 
   function seiteAbos() {
@@ -450,20 +478,16 @@
     if (offen === '*lz') return seiteLesezeichen();
     if (offen && abo(offen)) return seitePodcast(abo(offen));
     offen = null;
-    if (D.abos.length < 2) aboSort = false;
     const ansicht = D.einstellungen.abosAnsicht === 'kompakt' ? 'kompakt' : 'kacheln';
     const knopf = (v, wort) => `<button type="button" data-tun="aboAnsicht" data-v="${v}" class="${ansicht === v ? 'da' : ''}" aria-pressed="${ansicht === v}">${esc(t(wort))}</button>`;
     return `<div class="knoepfe sammel"><button type="button" data-tun="zeigeFav">★ ${esc(t('favTitel'))} (${favKeys().length})</button><button type="button" data-tun="zeigeLz">🔖 ${esc(t('lzTitel'))} (${lzAnzahl()})</button></div>
-      ${D.abos.length ? `<div class="aboleiste">
-        ${aboSort ? '' : `<div class="umschalter" role="group">${knopf('kacheln', 'ansichtKacheln')}${knopf('kompakt', 'ansichtKompakt')}</div>`}
-        ${D.abos.length > 1 ? `<button type="button" data-tun="aboSort" class="${aboSort ? 'haupt' : ''}">${aboSort ? esc(t('aboFertig')) : '⇅ ' + esc(t('aboReihenfolge'))}</button>` : ''}
-      </div>` : ''}
-      ${aboSort ? `<p class="hinweis">${esc(t('aboSortHinweis'))}</p>` : ''}
-      ${aboSort || ansicht === 'kompakt'
-        ? `<div class="aboliste">${D.abos.map((a, i) => aboZeile(a, i, aboSort)).join('')}</div>`
-        : `<div class="raster">${D.abos.map(a => `<button type="button" class="kachel" data-tun="oeffne" data-feed="${esc(a.url)}">
+      ${D.abos.length ? `<div class="aboleiste"><div class="umschalter" role="group">${knopf('kacheln', 'ansichtKacheln')}${knopf('kompakt', 'ansichtKompakt')}</div></div>` : ''}
+      ${D.abos.length > 1 ? `<p class="hinweis klein">${esc(t('aboZiehHinweis'))}</p>` : ''}
+      ${ansicht === 'kompakt'
+        ? `<div class="aboliste">${D.abos.map(aboKarte).join('')}</div>`
+        : `<div class="raster">${D.abos.map(a => `<button type="button" class="kachel" data-ziehbar data-tun="oeffne" data-feed="${esc(a.url)}">
           ${bildHtml(store.cache[a.url]?.bild, a.titel)}<span>${esc(a.titel)}</span></button>`).join('')}</div>`}
-      ${aboSort ? '' : `<h2>${esc(t('podcastsDazu'))}</h2>${importKnoepfe()}`}`;
+      <h2>${esc(t('podcastsDazu'))}</h2>${importKnoepfe()}`;
   }
 
   function seiteFavoriten() {
@@ -765,7 +789,7 @@
     if (!r) return;
     const vorher = sicherung.momentaufnahme();
     sicherung.einspielen(r.daten);
-    offen = null; bauen = false; einstOffen = false; aboSort = false;
+    offen = null; bauen = false; einstOffen = false;
     zeichne();
     aktualisiere(true);
     melde(t('sicherungOk', r.zahlen), t('rueckgaengig'), () => { sicherung.zurueck(vorher); zeichne(); melde(t('sicherungWeg')); }, 'zurueck');
@@ -781,7 +805,7 @@
   let tipps = 0, tippUhr;
   document.addEventListener('click', e => {
     const nav = e.target.closest('[data-seite]');
-    if (nav) { seite = nav.dataset.seite; offen = null; bauen = false; einstOffen = false; aboSort = false; zeichne(); scrollTo(0, 0); return; }
+    if (nav) { seite = nav.dataset.seite; offen = null; bauen = false; einstOffen = false; zeichne(); scrollTo(0, 0); return; }
     const k = e.target.closest('[data-tun]');
     if (!k) return;
     const tun = k.dataset.tun;
@@ -805,8 +829,10 @@
     else if (tun === 'sicherungEin') $('sicherungDatei').click();
     else if (tun === 'sicherungJa') uebernimmSicherung();
     else if (tun === 'aboAnsicht') { D.einstellungen.abosAnsicht = k.dataset.v; store.sichern('einstellungen'); zeichne(); }
-    else if (tun === 'aboSort') { aboSort = !aboSort; zeichne(); }
-    else if (tun === 'aboHoch' || tun === 'aboRunter') { const i = D.abos.indexOf(a); verschiebeAbo(i, i + (tun === 'aboHoch' ? -1 : 1)); }
+    else if (tun === 'schnellVorgabe' && a) { setzeVorgabe(a, k.dataset.v); zeichne(); }
+    else if (tun === 'schnellEigen' && a) { offen = a.url; archivAuf = false; einstOffen = true; zeichne(); scrollTo(0, 0); }
+    else if (tun === 'schnellRoutine' && a) { D.routine = D.routine.filter(u => u !== a.url); if (!k.classList.contains('da')) D.routine.push(a.url); store.sichern('routine'); zeichne(); }
+    else if (tun === 'schnellAuto' && a) { setzeAuto(a, !a.auto); zeichne(); }
     else if (tun === 'zeigeFav') { offen = '*fav'; zeichne(); scrollTo(0, 0); }
     else if (tun === 'zeigeLz') { offen = '*lz'; zeichne(); scrollTo(0, 0); }
     else if (tun === 'spiel' && f) player.spiele([f]);
@@ -825,7 +851,7 @@
     else if (tun === 'routine') starteRoutine();
     else if (tun === 'einst') { einstOffen = true; zeichne(); scrollTo(0, 0); }
     else if (tun === 'zuEinst') { einstOffen = false; zeichne(); scrollTo(0, 0); }
-    else if (tun === 'sortUm') { const ab = abo(k.dataset.feed); ab.sort = ab.sort === 'alt' ? undefined : 'alt'; store.sichern('abos'); zeichne(); }
+    else if (tun === 'sortUm') { const ab = a; ab.sort = ab.sort === 'alt' ? undefined : 'alt'; store.sichern('abos'); zeichne(); }
     else if (tun === 'oeffne') { offen = a.url; archivAuf = false; einstOffen = false; zeichne(); scrollTo(0, 0); }
     else if (tun === 'zu') { offen = null; bauen = false; einstOffen = false; zeichne(); scrollTo(0, 0); }
     else if (tun === 'routineBauen') { seite = 'heute'; offen = null; bauen = true; zeichne(); scrollTo(0, 0); }
@@ -859,6 +885,8 @@
       if (fund.begriff) sucheNach(fund.begriff);
     }
     else if (tun === 'abonnieren') ausSuche(fund.treffer[k.dataset.treffer]);
+    else if (tun === 'aehnlichPassend') sucheAehnliche(D.abos.map(x => ({ feed: x.url, titel: x.titel })), 'passend', '');
+    else if (tun === 'aehnlichZu') { const tr = fund.treffer[k.dataset.treffer]; if (tr) { scrollTo(0, 0); sucheAehnliche([{ feed: tr.feed, titel: tr.titel }], 'zu', tr.titel); } }
     else if (tun === 'trefferRoutine') {
       const url = fund.treffer[k.dataset.treffer].feed;
       D.routine = D.routine.includes(url) ? D.routine.filter(u => u !== url) : D.routine.concat(url);
@@ -957,60 +985,110 @@
   document.addEventListener('pointercancel', wischEnde);
   document.addEventListener('click', e => { if (wischte) { e.stopPropagation(); e.preventDefault(); } }, true);
 
-  // ---- Abos-Liste: Reihenfolge per Ziehen am Griff ≡ ----
-  // Nur der Griff reagiert (touch-action: none); der Rest der Zeile bleibt zum Scrollen frei. Die Reihenfolge ist die von D.abos.
+  // ---- Abos-Liste: Reihenfolge per Halten und Schieben ----
+  // Podcast (Zeile oder Kachel) rund eine halbe Sekunde halten, dann an den neuen Platz schieben und loslassen.
+  // Wer vorher den Finger bewegt, scrollt ganz normal. Die Reihenfolge ist die von D.abos.
+  const HALTEN = 600, RUHE = 10;
   function verschiebeAbo(von, nach) {
     if (von < 0 || nach < 0 || nach >= D.abos.length || von === nach) return;
     D.abos.splice(nach, 0, D.abos.splice(von, 1)[0]);
     store.sichern('abos');
     zeichne();
   }
-  let zieh = null;
-  function ziehStand() {
-    const z = zieh, c = z.mitten[z.von] + z.dy;
-    let nach = z.von;
-    if (z.dy > 0) { for (let i = z.von + 1; i < z.zeilen.length; i++) if (c > z.mitten[i]) nach = i; }
-    else for (let i = z.von - 1; i >= 0; i--) if (c < z.mitten[i]) nach = i;
-    z.nach = nach;
-    z.zeilen.forEach((r, i) => {
-      if (i === z.von) { r.style.transform = `translateY(${z.dy}px)`; return; }
-      r.style.transform = z.von < nach && i > z.von && i <= nach ? `translateY(${-z.hoehe}px)` : nach < z.von && i >= nach && i < z.von ? `translateY(${z.hoehe}px)` : '';
-    });
+  let zieh = null, halt = null;
+  function haltAus() {
+    if (!halt) return;
+    clearTimeout(halt.timer); halt.item.classList.remove('haelt'); halt = null;
   }
-  function ziehEnde() {
-    if (!zieh) return;
-    const { von, nach, zeilen, timer } = zieh;
-    clearInterval(timer);
-    zieh = null;
-    zeilen.forEach(r => { r.style.transform = ''; r.classList.remove('zieht'); });
-    if (nach !== von) verschiebeAbo(von, nach);
-  }
-  document.addEventListener('pointerdown', e => {
-    const g = e.target.closest('[data-griff]');
-    if (!g || e.button > 0) return;
-    const z = g.closest('.abozeile'), zeilen = [...inhalt.querySelectorAll('.abozeile.sortier')];
-    zieh = { z, zeilen, von: zeilen.indexOf(z), nach: zeilen.indexOf(z), start: e.pageY, dy: 0, id: e.pointerId, clientY: e.clientY,
-      hoehe: z.offsetHeight + 8, mitten: zeilen.map(r => r.offsetTop + r.offsetHeight / 2) };
-    try { g.setPointerCapture(e.pointerId); } catch {}
-    z.classList.add('zieht');
-    zeilen.forEach(r => { if (r !== z) r.style.transition = 'transform .12s'; });
-    // Am oberen und unteren Rand bei gehaltenem Griff selbst weiterscrollen.
+  function starteZiehen() {
+    const { item, id, px, py } = halt;
+    haltAus();
+    const items = [...item.parentElement.children].filter(r => r.hasAttribute('data-ziehbar'));
+    const rects = items.map(r => { const b = r.getBoundingClientRect(); return { x: b.left + scrollX, y: b.top + scrollY, w: b.width, h: b.height }; });
+    zieh = { item, items, rects, von: items.indexOf(item), nach: items.indexOf(item), id, px, py, clientX: px - scrollX, clientY: py - scrollY, dx: 0, dy: 0,
+      liste: rects.every(r => Math.abs(r.x - rects[0].x) < 2) };
+    item.classList.add('zieht');
+    items.forEach(r => { if (r !== item) r.style.transition = 'transform .15s'; });
+    try { item.setPointerCapture(id); } catch {}
+    navigator.vibrate?.(25);
+    // Am oberen und unteren Rand bei gehaltenem Finger selbst weiterscrollen.
     zieh.timer = setInterval(() => {
       const y = zieh.clientY, schritt = y < 90 ? -14 : y > innerHeight - 160 ? 14 : 0;
       if (!schritt) return;
       scrollBy(0, schritt);   // der Finger steht still, die Seite wandert: Abstand zum Start neu rechnen
-      zieh.dy = zieh.clientY + scrollY - zieh.start; ziehStand();
+      ziehStand();
     }, 30);
-    e.preventDefault();
+    ziehStand();
+  }
+  function ziehStand() {
+    const z = zieh, r = z.rects, von = z.von;
+    z.dx = z.clientX + scrollX - z.px; z.dy = z.clientY + scrollY - z.py;
+    const mx = r[von].x + r[von].w / 2 + z.dx, my = r[von].y + r[von].h / 2 + z.dy;
+    let nach = von, best = Infinity;
+    r.forEach((b, i) => {
+      const d = (z.liste ? 0 : (mx - b.x - b.w / 2) ** 2) + (my - b.y - b.h / 2) ** 2;
+      if (d < best) { best = d; nach = i; }
+    });
+    z.nach = nach;
+    // Neue Reihenfolge, so wie sie nach dem Loslassen aussähe: jeder Nachbar rückt auf den Platz des vorigen oder nächsten.
+    const neu = z.items.map((_, i) => i);
+    neu.splice(nach, 0, neu.splice(von, 1)[0]);
+    const lueck = r.length > 1 ? r[1].y - r[0].y - r[0].h : 0;
+    let y = r[0].y;
+    z.items.forEach((el, i) => {
+      if (i === von) { el.style.transform = `translate(${z.liste ? 0 : z.dx}px, ${z.dy}px) scale(1.03)`; return; }
+      const platz = neu.indexOf(i);
+      let ziel;
+      if (z.liste) { y = r[0].y; for (let k = 0; k < platz; k++) y += r[neu[k]].h + lueck; ziel = { x: r[i].x, y }; }
+      else ziel = r[platz];
+      el.style.transform = platz === i || !ziel ? '' : `translate(${ziel.x - r[i].x}px, ${ziel.y - r[i].y}px)`;
+    });
+  }
+  function ziehEnde() {
+    if (!zieh) return;
+    const { von, nach, items, timer } = zieh;
+    clearInterval(timer);
+    zieh = null;
+    items.forEach(r => { r.style.transform = ''; r.style.transition = ''; r.classList.remove('zieht'); });
+    wischte = true; setTimeout(() => { wischte = false; }, 400);   // der folgende Klick soll keinen Podcast öffnen
+    if (nach !== von) verschiebeAbo(von, nach);
+  }
+  document.addEventListener('pointerdown', e => {
+    if (zieh || e.button > 0 || D.abos.length < 2) return;
+    const g = e.target.closest('.abozeile, .kachel'), item = g?.closest('[data-ziehbar]');
+    if (!item) return;
+    haltAus();
+    item.classList.add('haelt');
+    halt = { item, id: e.pointerId, px: e.clientX + scrollX, py: e.clientY + scrollY, x: e.clientX, y: e.clientY, timer: setTimeout(starteZiehen, HALTEN) };
   });
   document.addEventListener('pointermove', e => {
+    if (halt && e.pointerId === halt.id && Math.hypot(e.clientX - halt.x, e.clientY - halt.y) > RUHE) haltAus();
     if (!zieh || e.pointerId !== zieh.id) return;
-    zieh.clientY = e.clientY;
-    zieh.dy = e.clientY + scrollY - zieh.start;
+    zieh.clientX = e.clientX; zieh.clientY = e.clientY;
     ziehStand();
   });
-  document.addEventListener('pointerup', e => { if (zieh && e.pointerId === zieh.id) ziehEnde(); });
-  document.addEventListener('pointercancel', e => { if (zieh && e.pointerId === zieh.id) ziehEnde(); });
+  const ziehAus = e => { if (halt && e.pointerId === halt.id) haltAus(); if (zieh && e.pointerId === zieh.id) ziehEnde(); };
+  document.addEventListener('pointerup', ziehAus);
+  document.addEventListener('pointercancel', ziehAus);
+  // Während des Ziehens darf die Seite nicht mitscrollen, und es soll kein Kontextmenü oder Bild-Ziehen aufgehen.
+  document.addEventListener('touchmove', e => { if (zieh) e.preventDefault(); }, { passive: false });
+  document.addEventListener('contextmenu', e => { if (e.target.closest?.('[data-ziehbar]')) e.preventDefault(); });
+  document.addEventListener('dragstart', e => { if (e.target.closest?.('[data-ziehbar]')) e.preventDefault(); });
+
+  // Voreinstellung eines Podcasts setzen (Nachrichten / Normal / Serie, oder „eigen“ = die Werte von Hand einstellen).
+  function setzeVorgabe(a, v) {
+    if (v === 'eigen') a.eigen = true;
+    else if (VORGABEN[v]) { a.sicht = Object.assign({}, VORGABEN[v]); a.gehoertTage = 0; delete a.eigen; }
+    else return;
+    a.ts = Date.now(); store.sichern('abos');
+  }
+  // „Neue Folgen automatisch laden“ ein- oder ausschalten; beim Einschalten wird gleich die neueste offene Folge geholt.
+  function setzeAuto(a, an) {
+    a.auto = !!an;
+    store.sichern('abos');
+    const f = a.auto && neuesteOffene(a);
+    if (f) ladeFolge(a, f, false, () => { a.auto = false; store.sichern('abos'); });
+  }
 
   // Eine Sichtbarkeitsregel ändern; fehlende Werte der anderen Regeln bekommen die Startwerte (N = 1, T = 2).
   function setzeSicht(a, teil) {
@@ -1030,21 +1108,11 @@
     }
     const a = abo(e.target.closest('[data-feed]')?.dataset.feed);
     if (w === 'routine') { D.routine = D.routine.filter(u => u !== a.url); if (e.target.checked) D.routine.push(a.url); store.sichern('routine'); }
-    else if (w === 'auto') {
-      a.auto = e.target.checked;
-      store.sichern('abos');
-      const f = a.auto && neuesteOffene(a);
-      if (f) ladeFolge(a, f, false, () => { a.auto = false; store.sichern('abos'); });
-    }
+    else if (w === 'auto') setzeAuto(a, e.target.checked);
     else if (w === 'sichtArt') { setzeSicht(a, { art: e.target.value }); }
     else if (w === 'sichtN') { setzeSicht(a, { n: Number(e.target.value) }); }
     else if (w === 'sichtT') { setzeSicht(a, { t: Number(e.target.value) }); }
-    else if (w === 'vorgabe') {
-      const v = e.target.value;
-      if (v === 'eigen') a.eigen = true;
-      else { a.sicht = Object.assign({}, VORGABEN[v]); a.gehoertTage = 0; delete a.eigen; }
-      a.ts = Date.now(); store.sichern('abos');
-    }
+    else if (w === 'vorgabe') setzeVorgabe(a, e.target.value);
     else if (w === 'sichtMax') { setzeSicht(a, { max: Number(e.target.value) }); }
     else if (w === 'gehoertTage') { a.gehoertTage = Number(e.target.value); a.ts = Date.now(); store.sichern('abos'); }
     else if (w === 'sort') { a.sort = e.target.value === 'alt' ? 'alt' : undefined; a.ts = Date.now(); store.sichern('abos'); }

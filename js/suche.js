@@ -90,5 +90,56 @@
     return aus;
   }
 
-  window.suche = { finde };
+  // ---- Ähnliche Podcasts (Empfehlungen von fyyd) ----
+  // Zu einem Podcast sucht fyyd die Nummer heraus, danach liefert es etwa zehn ähnliche. Dabei geht nur der Name (und die Feed-Adresse) des Podcasts an fyyd.
+  const nummern = new Map();
+  async function fyydNummer(podcast) {
+    const schluessel = gleich(podcast.feed || podcast.titel);
+    if (!nummern.has(schluessel)) {
+      nummern.set(schluessel, (async () => {
+        const d = await json('https://api.fyyd.de/0.2/search/podcast?' + new URLSearchParams({ title: podcast.titel, count: '8' }));
+        const liste = d.data || [];
+        const treffer = liste.find(t => gleich(t.xmlURL) === gleich(podcast.feed)) || liste.find(t => gleich(t.title) === gleich(podcast.titel));
+        return treffer ? treffer.id : 0;
+      })());
+    }
+    let id = 0;
+    try { id = await nummern.get(schluessel); } catch (fehler) { nummern.delete(schluessel); throw fehler; }   // Fehlschläge nicht merken
+    if (!id) nummern.delete(schluessel);
+    return id;
+  }
+
+  async function aehnlicheZu(podcast) {
+    const id = await fyydNummer(podcast);
+    if (!id) return [];
+    const d = await json('https://api.fyyd.de/0.2/podcast/recommend?' + new URLSearchParams({ podcast_id: id }));
+    return (d.data || []).filter(t => netz(t.xmlURL)).map((t, rang) => ({
+      feed: t.xmlURL, titel: t.title || '', autor: t.author || '', genre: '',
+      bild: netz(t.smallImageURL || t.thumbImageURL || t.imgURL), sprache: (t.language || '').slice(0, 2).toLowerCase(), rang
+    }));
+  }
+
+  // podcasts: [{ feed, titel }], gesucht wird zu höchstens 8 davon. Wer von mehreren Podcasts empfohlen wird, steht weiter oben.
+  // schon: Feed-Adressen, die nicht mehr vorgeschlagen werden sollen (die eigenen Abos). sprachen: leer = alle.
+  async function aehnliche(podcasts, { schon = [], sprachen = [] } = {}) {
+    const quellen = podcasts.slice(0, 8);
+    const ergebnisse = await Promise.allSettled(quellen.map(aehnlicheZu));
+    if (quellen.length && ergebnisse.every(e => e.status === 'rejected')) throw ergebnisse[0].reason;
+    const bekannt = new Set(schon.map(gleich)), titelBekannt = new Set(podcasts.map(p => gleich(p.titel)));
+    const sammlung = new Map();
+    ergebnisse.forEach((e, i) => {
+      if (e.status !== 'fulfilled') return;
+      for (const t of e.value) {
+        if (bekannt.has(gleich(t.feed)) || titelBekannt.has(gleich(t.titel))) continue;
+        if (sprachen.length && t.sprache && !sprachen.includes(t.sprache)) continue;
+        const k = gleich(t.titel) + '|' + gleich(t.autor), alt = sammlung.get(k) || Object.assign(t, { punkte: 0, wegen: [] });   // derselbe Podcast unter zwei Adressen zählt einmal
+        alt.punkte += 12 - t.rang;
+        if (!alt.wegen.includes(quellen[i].titel)) alt.wegen.push(quellen[i].titel);
+        sammlung.set(k, alt);
+      }
+    });
+    return [...sammlung.values()].sort((x, y) => y.wegen.length - x.wegen.length || y.punkte - x.punkte).slice(0, 20);
+  }
+
+  window.suche = { finde, aehnliche };
 })();
