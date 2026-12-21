@@ -465,6 +465,10 @@
 
   // Videofolgen haben zwei Knöpfe (links mit Bild, rechts nur Ton), alles andere einen.
   const istVideo = f => !!f.typ?.startsWith('video');
+  // „Nur Audio“ je Videopodcast; wo nichts gewählt ist, gilt der Schalter im Menü.
+  const hatVideo = a => folgenVon(a).some(istVideo);
+  const nurTon = a => a.nurTon ?? D.einstellungen.videoNurTon !== false;
+  function setzeNurTon(a, ein) { a.nurTon = ein; store.sichern('abos'); }
   function spielKnoepfe(f) {
     const spielt = player.aktuell()?.key === f.key && laeuft(), bild = spielt && player.mitBild();
     if (!istVideo(f)) return `<button type="button" class="rund haupt" data-tun="spiel" aria-label="${esc(t(spielt ? 'anhalten' : 'abspielen'))}">${spielt ? '⏸' : '▶'}</button>`;
@@ -574,7 +578,7 @@
       <button type="button" class="zeile abozeile" data-tun="oeffne">${bildHtml(c?.bild, a.titel)}<span class="haupttext"><span class="titel">${esc(a.titel)}</span><span class="unter">${esc(c?.beschr || '')}</span></span></button>
       <div class="schnell" role="group" aria-label="${esc(t('schnellGruppe', { titel: a.titel }))}">
         <div class="chips">${['news', 'normal', 'serie'].map(k => chip('schnellVorgabe', t('schnell_' + k), v === k, k)).join('')}${chip('schnellEigen', '⚙ ' + t('schnell_eigen'), v === 'eigen')}</div>
-        <div class="chips">${chip('schnellRoutine', '☀ ' + t('schnellRoutine'), inR)}${chip('schnellAuto', '⬇ ' + t('schnellAuto'), a.auto)}${chip('sortUm', '⇅ ' + t(a.sort === 'alt' ? 'sort_alt' : 'sort_neu'), a.sort === 'alt')}
+        <div class="chips">${chip('schnellRoutine', '☀ ' + t('schnellRoutine'), inR)}${chip('schnellAuto', '⬇ ' + t('schnellAuto'), a.auto)}${hatVideo(a) ? chip('schnellTon', '🎧 ' + t('schnellTon'), nurTon(a)) : ''}${chip('sortUm', '⇅ ' + t(a.sort === 'alt' ? 'sort_alt' : 'sort_neu'), a.sort === 'alt')}
           <select data-wahl="tempoPod" aria-label="${esc(t('tempoPodcast'))}">${tempos.map(w => `<option value="${w}"${String(w) === String(a.tempo ?? '') ? ' selected' : ''}>${esc(w === '' ? t('schnellTempoStd') : t('schnellTempo', { w }))}</option>`).join('')}</select></div>
       </div></div>`;
   }
@@ -634,6 +638,7 @@
         <button type="button" class="rund" data-tun="einst" aria-label="${esc(t('einstPodcast'))}">⚙</button></div>
       <div class="karte" data-feed="${esc(a.url)}">
         <label>${esc(t('inRoutine'))}<input type="checkbox" data-wahl="routine"${inR ? ' checked' : ''}></label>
+        ${hatVideo(a) ? `<label>${esc(t('videoNurTon'))}<input type="checkbox" data-wahl="nurTon"${nurTon(a) ? ' checked' : ''}></label>` : ''}
         ${inR ? `<div class="platz"><span class="unter">${esc(t('platz', { n: platz + 1, m: D.routine.length }))}</span><button type="button" data-tun="routineBauen">${esc(t('reihenfolge'))}</button></div>` : ''}
       </div>
       <h2 class="mitknopf"><span>${esc(t('neu'))} (${sichtbar.length})</span><button type="button" class="sortknopf" data-tun="sortUm" data-feed="${esc(a.url)}">⇅ ${esc(t('sort_' + (a.sort === 'alt' ? 'alt' : 'neu')))}</button></h2>
@@ -1016,6 +1021,7 @@
     else if (tun === 'schnellEigen' && a) { offen = a.url; archivAuf = false; einstOffen = true; zeichne(); scrollTo(0, 0); }
     else if (tun === 'schnellRoutine' && a) { D.routine = D.routine.filter(u => u !== a.url); if (!k.classList.contains('da')) D.routine.push(a.url); store.sichern('routine'); zeichne(); }
     else if (tun === 'schnellAuto' && a) { setzeAuto(a, !a.auto); zeichne(); }
+    else if (tun === 'schnellTon' && a) { setzeNurTon(a, !nurTon(a)); zeichne(); }
     else if (tun === 'zeigeFav') { offen = '*fav'; zeichne(); scrollTo(0, 0); }
     else if (tun === 'zeigeLz') { offen = '*lz'; zeichne(); scrollTo(0, 0); }
     else if (tun === 'spiel' && f) { if (istVideo(f)) spieleVideofolge(f, false); else spieleZeile(f); }
@@ -1301,6 +1307,7 @@
     const a = abo(e.target.closest('[data-feed]')?.dataset.feed);
     if (w === 'routine') { D.routine = D.routine.filter(u => u !== a.url); if (e.target.checked) D.routine.push(a.url); store.sichern('routine'); }
     else if (w === 'auto') setzeAuto(a, e.target.checked);
+    else if (w === 'nurTon') setzeNurTon(a, e.target.checked);
     else if (w === 'sichtArt') { setzeSicht(a, { art: e.target.value }); }
     else if (w === 'sichtN') { setzeSicht(a, { n: Number(e.target.value) }); }
     else if (w === 'sichtT') { setzeSicht(a, { t: Number(e.target.value) }); }

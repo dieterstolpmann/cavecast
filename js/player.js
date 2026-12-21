@@ -8,7 +8,9 @@
   const tempoFuer = f => store.daten.abos.find(a => a.url === f?.feed)?.tempo ?? store.daten.einstellungen.tempo;
   const melde = () => window.dispatchEvent(new Event('player'));
   // Mit Bild? wahl: true = „▶ Video“, false = „▶ Audio“, ohne Angabe (Routine, nächste Folge) entscheidet der Schalter im Menü.
-  const mitBild = (f, wahl) => !!f?.typ?.startsWith('video') && (wahl ?? store.daten.einstellungen.videoNurTon === false);
+  // Je Podcast wählbar (abo.nurTon); wo nichts gewählt ist, gilt der Schalter im Menü.
+  const nurTon = url => store.daten.abos.find(a => a.url === url)?.nurTon ?? store.daten.einstellungen.videoNurTon !== false;
+  const mitBild = (f, wahl) => !!f?.typ?.startsWith('video') && (wahl ?? !nurTon(f.feed));
   function wechsle(neu) {
     if (neu === el) return;
     const alt = el;

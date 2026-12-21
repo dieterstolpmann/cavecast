@@ -31,6 +31,7 @@
     if (zahl(x.tempo, 0.5, 3)) a.tempo = x.tempo;
     if (x.eigen === true) a.eigen = true;
     if (x.auto === true) a.auto = true;
+    if (typeof x.nurTon === 'boolean') a.nurTon = x.nurTon;
     if (x.sort === 'alt') a.sort = 'alt';
     return a;
   }
