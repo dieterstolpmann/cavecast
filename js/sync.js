@@ -5,7 +5,7 @@
 // So geht auch dann nichts verloren, wenn Cloudflare kurz einen älteren Stand liefert: der jüngere wird erneut geschrieben.
 (function () {
   const D = store.daten;
-  const TEILE = ['abos', 'routine', 'einstellungen'];
+  const TEILE = ['abos', 'routine', 'einstellungen', 'playlists'];
   const BALD = 5000, SPAETER = 120000;
   let uhr = null, faellig = 0, laufend = null, nochmal = false, uebernimmt = false;
 
@@ -21,7 +21,7 @@
       : JSON.stringify(x);
   // Titel und ts eines Abos ändern sich auch ohne Zutun (neuer Feed), sie zählen nicht als Änderung.
   const ohneBeiwerk = abos => abos.map(a => Object.assign({}, a, { ts: undefined, titel: undefined }));
-  const abdruck = teil => fest(teil === 'abos' ? ohneBeiwerk(D.abos) : teil === 'routine' ? D.routine : sicherung.nurEinstellungen(D.einstellungen));
+  const abdruck = teil => fest(teil === 'abos' ? ohneBeiwerk(D.abos) : teil === 'routine' ? D.routine : teil === 'playlists' ? D.playlists : sicherung.nurEinstellungen(D.einstellungen));
 
   // ---- Schlüssel und Verschlüsselung ----
   const roh = s => new TextEncoder().encode(s);
@@ -65,7 +65,7 @@
     for (const k of TEILE) t[k] = Number.isFinite(doc.t?.[k]) ? doc.t[k] : 0;
     return { t, daten: r.daten, zuletzt: sicherung.nurZuletzt(doc.zuletzt) };
   }
-  const vergleich = g => fest({ t: g.t, abos: ohneBeiwerk(g.daten.abos), routine: g.daten.routine, folgen: g.daten.folgen, einstellungen: g.daten.einstellungen, zuletzt: g.zuletzt });
+  const vergleich = g => fest({ t: g.t, abos: ohneBeiwerk(g.daten.abos), routine: g.daten.routine, playlists: g.daten.playlists || [], folgen: g.daten.folgen, einstellungen: g.daten.einstellungen, zuletzt: g.zuletzt });
 
   // Fremden Stand einarbeiten. Ohne await: dazwischen darf sich nichts ändern.
   function mische(fern) {
@@ -78,11 +78,22 @@
       Object.assign(D.einstellungen, fern.daten.einstellungen);
       for (const k of TEILE) stand.t[k] = fern.t[k];
       if (extra.length) stand.t.abos = Date.now();
-      geaendert.add('abos').add('routine').add('einstellungen');
+      // Playlisten beider Seiten: gleiche Liste (gleiche Kennung) wird zusammengelegt, andere kommen dazu.
+      const vonDort = fern.daten.playlists || [], hier = D.playlists;
+      let ergaenzt = false;
+      D.playlists = vonDort.map(p => {
+        const mehr = (hier.find(x => x.id === p.id)?.eintraege || []).filter(e => !p.eintraege.some(f => f.key === e.key));
+        ergaenzt = ergaenzt || mehr.length > 0;
+        return Object.assign({}, p, { eintraege: p.eintraege.concat(mehr) });
+      });
+      const nurHier = hier.filter(p => !vonDort.some(x => x.id === p.id));
+      D.playlists.push(...nurHier);
+      if (ergaenzt || nurHier.length) stand.t.playlists = Date.now();
+      geaendert.add('abos').add('routine').add('einstellungen').add('playlists');
       delete D.einstellungen.abgleich.neu;
     } else {
       for (const k of TEILE) {
-        if (!(fern.t[k] > (stand.t[k] || 0))) continue;
+        if (!(fern.t[k] > (stand.t[k] || 0)) || fern.daten[k] === undefined) continue;
         if (k === 'einstellungen') Object.assign(D.einstellungen, fern.daten.einstellungen);
         else D[k] = fern.daten[k];
         stand.t[k] = fern.t[k];

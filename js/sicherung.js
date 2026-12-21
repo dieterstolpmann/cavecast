@@ -17,7 +17,7 @@
     for (const k of ['vermittler', 'schluessel', 'letzteSicherung', 'zuletzt', 'abgleich']) delete e[k];
     return {
       format: FORMAT, version: VERSION, app: MARKE.version, erstellt: new Date().toISOString(),
-      daten: kopie({ abos: D.abos, routine: D.routine, folgen: D.folgen, einstellungen: e })
+      daten: kopie({ abos: D.abos, routine: D.routine, folgen: D.folgen, einstellungen: e, playlists: D.playlists })
     };
   }
 
@@ -32,6 +32,7 @@
     if (x.eigen === true) a.eigen = true;
     if (x.auto === true) a.auto = true;
     if (typeof x.nurTon === 'boolean') a.nurTon = x.nurTon;
+    if (Array.isArray(x.reihe)) a.reihe = schluesselListe(x.reihe);
     if (x.sort === 'alt') a.sort = 'alt';
     return a;
   }
@@ -55,6 +56,29 @@
     return z;
   }
 
+  // Playlisten: jeder Eintrag wird wie die Kopie einer Folge geprüft, der Schlüssel entsteht daraus neu.
+  function bereinigePlaylists(liste) {
+    const ids = new Set(), aus = [];
+    for (const p of liste.slice(0, 100)) {
+      const id = einfach(p) && /^[a-z0-9]{1,40}$/.test(p.id) ? p.id : '';
+      if (!id || ids.has(id)) continue;
+      ids.add(id);
+      const da = new Set(), eintraege = [];
+      for (const e of (Array.isArray(p.eintraege) ? p.eintraege : []).slice(0, 1000)) {
+        const k = einfach(e) && einfach(e.kopie) ? bereinigeFolge({ kopie: e.kopie }).kopie : null;
+        if (!k) continue;
+        const key = k.feed + '|' + k.guid;
+        if (da.has(key)) continue;
+        da.add(key);
+        delete k.text; delete k.html;
+        eintraege.push({ key, kopie: k });
+      }
+      aus.push({ id, name: text(p.name, 60) || 'Playlist', eintraege });
+    }
+    return aus;
+  }
+  const schluesselListe = x => Array.isArray(x) ? x.filter(k => typeof k === 'string' && k.length < 3000).slice(0, 500) : [];
+
   function bereinigeEinstellungen(x) {
     const e = {};
     if (typeof x.sprache === 'string' && SPRACHEN[x.sprache]) e.sprache = x.sprache;
@@ -66,6 +90,8 @@
     if (x.abosAnsicht === 'kompakt' || x.abosAnsicht === 'kacheln') e.abosAnsicht = x.abosAnsicht;
     if (typeof x.videoNurTon === 'boolean') e.videoNurTon = x.videoNurTon;
     if (typeof x.startbild === 'boolean') e.startbild = x.startbild;
+    if (typeof x.standardPlaylist === 'string' && /^[a-z0-9]{1,40}$/.test(x.standardPlaylist)) e.standardPlaylist = x.standardPlaylist;
+    if (Array.isArray(x.neuReihe)) e.neuReihe = schluesselListe(x.neuReihe);
     return e;
   }
 
@@ -100,9 +126,11 @@
       if (Object.keys(z).length) folgen[key] = z;
     }
     const vals = Object.values(folgen);
+    // Ältere Dateien und Geräte kennen keine Playlisten: dann bleibt das Feld weg und nichts wird überschrieben.
+    const playlists = Array.isArray(d.playlists) ? bereinigePlaylists(d.playlists) : undefined;
     return {
-      daten: { abos, routine, folgen, einstellungen: bereinigeEinstellungen(d.einstellungen) },
-      zahlen: { abos: abos.length, fav: vals.filter(z => z.fav).length, lz: vals.reduce((n, z) => n + (z.lz?.length || 0), 0), hoer: vals.filter(z => z.pos || z.gehoert).length },
+      daten: { abos, routine, folgen, einstellungen: bereinigeEinstellungen(d.einstellungen), playlists },
+      zahlen: { abos: abos.length, fav: vals.filter(z => z.fav).length, lz: vals.reduce((n, z) => n + (z.lz?.length || 0), 0), hoer: vals.filter(z => z.pos || z.gehoert).length, listen: playlists?.length || 0 },
       erstellt: typeof roh.erstellt === 'string' ? roh.erstellt : '', verworfen: d.abos.length - abos.length
     };
   }
@@ -111,14 +139,15 @@
   function einspielen(daten) {
     D.abos = daten.abos; D.routine = daten.routine; D.folgen = daten.folgen;
     Object.assign(D.einstellungen, daten.einstellungen);
-    store.sichern('abos', 'routine', 'folgen', 'einstellungen');
+    if (daten.playlists) D.playlists = daten.playlists;
+    store.sichern('abos', 'routine', 'folgen', 'einstellungen', 'playlists');
   }
 
   // Für „Rückgängig“: Stand vorher ganz festhalten (auch Vermittler, nur im Arbeitsspeicher) und wieder zurückspielen.
-  const momentaufnahme = () => kopie({ abos: D.abos, routine: D.routine, folgen: D.folgen, einstellungen: D.einstellungen });
+  const momentaufnahme = () => kopie({ abos: D.abos, routine: D.routine, folgen: D.folgen, einstellungen: D.einstellungen, playlists: D.playlists });
   function zurueck(m) {
-    D.abos = m.abos; D.routine = m.routine; D.folgen = m.folgen; D.einstellungen = m.einstellungen;
-    store.sichern('abos', 'routine', 'folgen', 'einstellungen');
+    D.abos = m.abos; D.routine = m.routine; D.folgen = m.folgen; D.einstellungen = m.einstellungen; D.playlists = m.playlists;
+    store.sichern('abos', 'routine', 'folgen', 'einstellungen', 'playlists');
   }
 
   window.sicherung = { FORMAT, VERSION, erzeuge, pruefe, einspielen, momentaufnahme, zurueck, nurEinstellungen: bereinigeEinstellungen, nurZuletzt };
