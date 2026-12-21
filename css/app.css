@@ -212,6 +212,12 @@ dialog.voll .hinweis { text-align: center; }
 
 .marke { display: inline-flex; align-items: center; min-height: 36px; padding: 4px 10px; font-size: 12px; border: 1px solid var(--border-subtle); border-radius: 12px; }
 .marke.da { color: var(--color-accent); border-color: var(--color-accent); }
+.chips .ladezeichen { width: 58px; min-height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; position: relative; }
+/* Der Pfeil steht immer in der Mitte; Haken und Sanduhr sitzen davor und verschieben ihn nicht. */
+.ladezeichen b { position: absolute; left: 5px; width: 14px; text-align: center; }
+.ladezeichen.da b { color: #2FAE6B; font-size: 14px; }
+.ladezeichen.da { border-color: var(--border-subtle); color: var(--text-primary); }
+.chips .hoerbalken { flex: 1; min-width: 32px; margin: 0; align-self: center; }
 .wischtipp { text-align: center; margin: 2px 0 10px; }
 .sprachwahl { flex-direction: column; align-items: stretch; }
 .sprachwahl .chips { margin: 0; }
@@ -270,3 +276,11 @@ button.podlink, button.podlink:hover { display: inline; min-height: 0; margin: -
 .abozeile { align-items: flex-start; }
 #aboFilter { flex: 1; min-width: 0; min-height: 40px; padding: 6px 12px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 12px; }
 .aboleiste { flex-wrap: nowrap; }
+
+/* Archiv: farbiger Balken, damit man die Grenze zu „Neu“ beim Scrollen nicht übersieht (Farbe wie beim Archivieren). */
+.archivkopf, .archivkopf:hover { box-sizing: border-box; padding: 0 12px; border-left: 5px solid #D9962B; border-radius: 12px;
+  background: rgba(217, 150, 43, .2); color: #FFC766; font-weight: 800; font-size: 14px; }
+
+/* „Nach oben“, rechts über der unteren Leiste */
+#hoch { position: absolute; right: 12px; bottom: calc(100% + 12px); width: 52px; height: 52px; font-size: 24px; line-height: 1;
+  background: var(--bg-surface-elevated); border: 2px solid var(--color-accent); color: var(--color-accent); box-shadow: 0 4px 14px rgba(0, 0, 0, .5); }

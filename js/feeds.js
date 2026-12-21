@@ -42,7 +42,7 @@
   const NEU = { P: 'p', BR: 'br', UL: 'ul', OL: 'ol', LI: 'li', STRONG: 'strong', B: 'strong', EM: 'em', I: 'em', BLOCKQUOTE: 'blockquote',
     H1: 'h4', H2: 'h4', H3: 'h4', H4: 'h4', H5: 'h4', H6: 'h4' };
   const WEG = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'IMG', 'SVG', 'FORM', 'INPUT', 'BUTTON', 'TEXTAREA', 'SELECT', 'NOSCRIPT', 'VIDEO', 'AUDIO', 'LINK', 'META', 'HEAD', 'TITLE']);
-  const MAX_NOTIZEN = 8000;
+  const MAX_NOTIZEN = 30000;
   function link(href, text) {
     const a = document.createElement('a');
     a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = text;
@@ -84,7 +84,7 @@
       }
     };
     gehe(doc.body, aus, false);
-    // Leere Absätze weg, Länge begrenzen (der Speicher der App ist klein und wird mit anderen Apps geteilt).
+    // Leere Absätze weg, Länge begrenzen.
     aus.querySelectorAll('p, li').forEach(e => { if (!e.textContent.trim() && !e.querySelector('br')) e.remove(); });
     while (aus.innerHTML.length > MAX_NOTIZEN && aus.lastChild) aus.lastChild.remove();
     return aus.innerHTML;
@@ -99,7 +99,7 @@
     const xml = new DOMParser().parseFromString(text, 'text/xml');
     const kanal = erstes(xml, 'channel');
     if (!kanal || xml.getElementsByTagName('parsererror').length) throw new Error('kein Feed');
-    const folgen = [...xml.getElementsByTagName('item')].map((item, i) => {
+    const folgen = [...xml.getElementsByTagName('item')].map(item => {
       const datei = erstes(item, 'enclosure');
       const audio = netz(datei?.getAttribute('url'));
       return audio && {
@@ -111,8 +111,8 @@
         dauer: sekunden(wert(item, 'itunes:duration')),
         bild: netz(erstes(item, 'itunes:image')?.getAttribute('href')),
         text: klartext(wert(item, 'description')),
-        // Ausführliche Shownotes nur für die neuesten Folgen: so bleibt der gemeinsame Speicher klein.
-        html: i < 8 ? sauber(wert(item, 'content:encoded') || wert(item, 'description')) : ''
+        // Ausführliche Shownotes, noch ungefiltert. Sie wandern nach notizen.js, nicht in den kleinen Browser-Speicher.
+        html: (wert(item, 'content:encoded') || wert(item, 'description')).slice(0, 40000)
       };
     }).filter(Boolean);
     const bild = kind(kanal, 'itunes:image')?.getAttribute('href')

@@ -3,17 +3,12 @@
 (function () {
   const el = document.getElementById('splash');
   const q = location.search;
-  // Startbild nur bei einem „richtigen“ Neustart: war die App in den letzten 15 Minuten in Benutzung, startet sie sofort.
-  // (?splash=an erzwingt es, ?splash=aus unterdrückt es, ?splash=regel testet die 15-Minuten-Regel im Test-Browser.)
-  const PAUSE = 15 * 60000;
-  const merke = () => { try { localStorage.setItem('pp.zuletzt', String(Date.now())); } catch {} };
-  const letzte = Number(localStorage.getItem('pp.zuletzt') || 0);
-  merke();
-  setInterval(() => { if (!document.hidden) merke(); }, 30000);
-  document.addEventListener('visibilitychange', merke);
-  addEventListener('pagehide', merke);
-  const kurz = Date.now() - letzte < PAUSE;
-  if (q.includes('splash=aus') || (navigator.webdriver && !q.includes('splash=an') && !q.includes('splash=regel')) || (kurz && !q.includes('splash=an'))) { el.remove(); return; }
+  // Startbild nach dem Schließen (App weggewischt, Handy neu gestartet), nicht beim Zurückkommen: hat Android die App im
+  // Hintergrund entladen oder lädt sie nach einem Update neu, gibt es den Verlaufsstand noch, dann geht es gleich dort weiter.
+  // (?splash=an erzwingt es, ?splash=aus unterdrückt es, ?splash=regel wendet die Regel auch im Test-Browser an.)
+  const zurueck = !!history.state?.sk;
+  const aus = store.daten.einstellungen.startbild === false;
+  if (q.includes('splash=aus') || (navigator.webdriver && !q.includes('splash=an') && !q.includes('splash=regel')) || ((zurueck || aus) && !q.includes('splash=an'))) { el.remove(); return; }
   const texte = SPRACHEN[store.daten.einstellungen.sprache] || SPRACHEN.de;
   el.querySelectorAll('[data-text]').forEach(x => { x.textContent = texte[x.dataset.text]; });
   document.getElementById('splashTitel').textContent = MARKE.name;

@@ -37,6 +37,7 @@
     testLoeschen() {
       Object.keys(localStorage).filter(k => k.startsWith('pp-test:')).forEach(k => localStorage.removeItem(k));
       indexedDB.deleteDatabase('pp-test-dateien');
+      indexedDB.deleteDatabase('pp-test-notizen');
     }
   };
 })();

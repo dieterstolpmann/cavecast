@@ -64,6 +64,7 @@
     if (Array.isArray(x.suchsprachen)) e.suchsprachen = x.suchsprachen.filter(s => typeof s === 'string' && /^[a-z]{2}$/.test(s)).slice(0, 10);
     if (x.abosAnsicht === 'kompakt' || x.abosAnsicht === 'kacheln') e.abosAnsicht = x.abosAnsicht;
     if (typeof x.videoNurTon === 'boolean') e.videoNurTon = x.videoNurTon;
+    if (typeof x.startbild === 'boolean') e.startbild = x.startbild;
     return e;
   }
 

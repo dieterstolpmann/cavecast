@@ -182,6 +182,23 @@
     return h || (f.text ? `<p>${esc(f.text)}</p>` : `<p class="hinweis">${esc(t('keineNotizen'))}</p>`);
   };
 
+  // Fehlen die ausführlichen Shownotes im Eintrag, kommen sie aus der Ablage (sonst einmal frisch aus dem Feed) und
+  // ersetzen nur das Textfeld, damit die Seite nicht springt.
+  async function zeigeNotizen(f) {
+    const feld = blatt.querySelector('.notizen');
+    if (!feld || f.html) return;
+    let roh = await notizen.lies(f.key);
+    if (roh === undefined && navigator.onLine && f.feed) {
+      try {
+        const folgen = (await feeds.lade(f.feed, BEHALTEN)).folgen;
+        await notizen.merke(f.feed, folgen);
+        roh = folgen.find(x => f.feed + '|' + x.guid === f.key)?.html;
+      } catch { /* dann bleibt der kurze Text stehen */ }
+    }
+    const h = roh ? feeds.sauber(roh) : '';
+    if (h && feld.isConnected) feld.innerHTML = h;
+  }
+
   function neue() {
     return D.abos.flatMap(a => ordne(a, folgenVon(a).filter(f => !archiviert(a, f)))
       .slice(0, 3))
@@ -205,6 +222,8 @@
   async function hole(a, anzahl) {
     const feed = await feeds.lade(a.url, anzahl);
     await downloads.bereit;
+    notizen.merke(a.url, feed.folgen);
+    feed.folgen.forEach(f => { f.html = ''; });
     // Früher gesehene Folgen bleiben (Archiv!), auch wenn sie nicht mehr unter den neuesten im Feed sind.
     const dabei = new Set(feed.folgen.map(f => f.guid));
     const frueher = (store.cache[a.url]?.folgen || []).filter(f => !dabei.has(f.guid)).map(f => Object.assign({}, f, { text: '', html: '' }));
@@ -218,20 +237,38 @@
     return feed;
   }
 
-  // Ältere Folgen nachladen (je 50) und die aus dem Archiv gelöschten wieder ins Archiv zurücklegen.
+  // Ältere Folgen nachladen (je 25) und die aus dem Archiv gelöschten zurückholen. Alles davon kommt ins Archiv, nie unter „Neu“.
   async function ladeAeltere(a) {
     if (holtAeltere) return;
-    const vorher = folgenVon(a).length;
+    const vorher = new Set(folgenVon(a).map(f => f.key));
+    // Ins Archiv kommt nur, was älter ist als das schon Bekannte: eine inzwischen neu erschienene Folge bleibt unter „Neu“.
+    const aelteste = Math.min(...folgenVon(a).map(f => f.datum));
     Object.keys(D.folgen).filter(k => k.startsWith(a.url + '|') && D.folgen[k].weg).forEach(k => store.setzeFolge(k, { weg: false, arch: true }));
     holtAeltere = a.url;
     zeichne();
     let fehler = false;
-    try { await hole(a, Math.min(BEHALTEN, (store.cache[a.url]?.folgen.length || 0) + 50)); } catch { fehler = true; }
+    try { await hole(a, Math.min(BEHALTEN, (store.cache[a.url]?.folgen.length || 0) + 25)); } catch { fehler = true; }
     holtAeltere = '';
-    const dazu = folgenVon(a).length - vorher;
+    const nachgeladen = folgenVon(a).filter(f => !vorher.has(f.key) && !(f.datum > aelteste)), dazu = nachgeladen.length;
+    nachgeladen.forEach(f => { if (store.folge(f.key).arch === undefined) store.setzeFolge(f.key, { arch: true }); });
     if (dazu > 0) archivAuf = true;
     zeichne();
     melde(dazu > 0 ? t('aeltereDazu', { n: dazu }) : fehler ? t('ladeFehler', { name: a.titel }) : t('aeltereKeine'));
+  }
+
+  // Bis 0.8.3 landeten nachgeladene ältere Folgen unter „Neu“: einmal je Gerät ins Archiv legen. Die neuesten 25 je
+  // Podcast bleiben, wie sie sind, ebenso Favoriten, Angefangenes und Heruntergeladenes.
+  async function raeumeNachgeladeneAuf() {
+    if (store.lokal('nachgeladeneImArchiv', false)) return;
+    await downloads.bereit;
+    for (const a of D.abos) {
+      for (const f of folgenVon(a)) {
+        const z = store.folge(f.key);
+        if (f.nr >= 25 && z.arch === undefined && !z.fav && !z.pos && !downloads.hat(f.key)) store.setzeFolge(f.key, { arch: true });
+      }
+    }
+    store.lokalSichern('nachgeladeneImArchiv', true);
+    zeichne();
   }
 
   function aktualisiere(erzwingen) {
@@ -364,12 +401,34 @@
   }
 
   // ---- Seiten ----
-  // Geladen ist nur eine Anzeige; „Laden“ gibt es nur, solange die Datei fehlt (und nicht im Archiv).
+  // Herunterladen: Pfeil in die Wanne, davor ein fester Platz für ⏳ oder den grünen Haken, damit nichts verrutscht.
+  // Geladen ist nur eine Anzeige; antippen lässt sich das Zeichen nur, solange die Datei fehlt (und nicht im Archiv).
+  const PFEIL = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>';
   function ladeKnopf(f) {
-    if (downloads.laedt(f.key)) return `<button type="button" disabled>⏳ ${esc(t('laedtKurz'))}</button>`;
+    const inhalt = vor => `<b aria-hidden="true">${vor}</b>${PFEIL}`;
+    if (downloads.laedt(f.key)) return `<button type="button" class="ladezeichen" disabled aria-label="${esc(t('laedtKurz'))}">${inhalt('⏳')}</button>`;
     return downloads.hat(f.key)
-      ? `<span class="marke da">✔ ${esc(t('geladen'))}</span>`
-      : `<button type="button" data-tun="laden">⬇ ${esc(t('herunterladen'))}</button>`;
+      ? `<span class="marke ladezeichen da" role="img" aria-label="${esc(t('geladen'))}">${inhalt('✔')}</span>`
+      : `<button type="button" class="ladezeichen" data-tun="laden" aria-label="${esc(t('herunterladen'))}">${inhalt('')}</button>`;
+  }
+
+  // Balken neben dem Stern: wie weit eine angefangene Folge gehört ist.
+  function hoerBalken(f, z) {
+    const an = z.pos > 0 && !z.gehoert && f.dauer;
+    return `<span class="balken hoerbalken" aria-hidden="true"${an ? '' : ' hidden'}><i style="width:${an ? Math.min(100, Math.round(z.pos / f.dauer * 100)) : 0}%"></i></span>`;
+  }
+  // Während des Abspielens wandert nur der Balken der laufenden Folge mit.
+  function zeichneBalken() {
+    const f = player.aktuell();
+    if (!f) return;
+    const pos = player.stelle(), dauer = player.ton.duration || f.dauer;
+    if (!(pos > 5) || !dauer) return;
+    for (const zeile of document.querySelectorAll('#inhalt .zeile[data-key]')) {
+      const b = zeile.dataset.key === f.key && zeile.querySelector('.hoerbalken');
+      if (!b) continue;
+      b.hidden = false;
+      b.firstElementChild.style.width = Math.min(100, pos / dauer * 100) + '%';
+    }
   }
 
   // ---- Herunterladen ----
@@ -425,7 +484,7 @@
       ${mitBild ? bildHtml(f.bild, a.titel) : ''}
       <div class="haupttext"><button type="button" class="mitte" data-tun="info"><span class="titel">${esc(f.titel)}</span></button>
       <span class="unter" data-tun="info">${istVideo(f) ? `<span class="video">${esc(t('video'))}</span> ` : ''}${info}</span>
-      <div class="chips">${weg ? '' : ladeKnopf(f)}<button type="button" class="stern${z.fav ? ' da' : ''}" data-tun="fav" aria-label="${esc(t('favorit'))}" aria-pressed="${!!z.fav}">${z.fav ? '★' : '☆'}</button></div></div>
+      <div class="chips">${weg ? '' : ladeKnopf(f)}<button type="button" class="stern${z.fav ? ' da' : ''}" data-tun="fav" aria-label="${esc(t('favorit'))}" aria-pressed="${!!z.fav}">${z.fav ? '★' : '☆'}</button>${hoerBalken(f, z)}</div></div>
       ${spielKnoepfe(f)}
     </div>`;
   }
@@ -501,7 +560,7 @@
     if (!D.abos.length) return `<div class="karte"><p>${esc(t('willkommen'))}</p>${importKnoepfe()}</div>`;
     const liste = neue();
     return `${weiterKarte()}${routineKarte()}
-      <h2>${esc(t('neu'))}${laedt ? ' · ' + esc(t('laedt')) : ''}</h2>
+      <h2>${esc(t('neu'))} (${liste.length})${laedt ? ' · ' + esc(t('laedt')) : ''}</h2>
       ${liste.map(f => folgeZeile(abo(f.feed), f)).join('') || `<p class="hinweis">${esc(t('nichtsNeu'))}</p>`}`;
   }
 
@@ -577,7 +636,7 @@
         <label>${esc(t('inRoutine'))}<input type="checkbox" data-wahl="routine"${inR ? ' checked' : ''}></label>
         ${inR ? `<div class="platz"><span class="unter">${esc(t('platz', { n: platz + 1, m: D.routine.length }))}</span><button type="button" data-tun="routineBauen">${esc(t('reihenfolge'))}</button></div>` : ''}
       </div>
-      <h2 class="mitknopf"><span>${esc(t('neu'))}</span><button type="button" class="sortknopf" data-tun="sortUm" data-feed="${esc(a.url)}">⇅ ${esc(t('sort_' + (a.sort === 'alt' ? 'alt' : 'neu')))}</button></h2>
+      <h2 class="mitknopf"><span>${esc(t('neu'))} (${sichtbar.length})</span><button type="button" class="sortknopf" data-tun="sortUm" data-feed="${esc(a.url)}">⇅ ${esc(t('sort_' + (a.sort === 'alt' ? 'alt' : 'neu')))}</button></h2>
       ${sichtbar.map(f => folgeZeile(a, f, false)).join('') || `<p class="hinweis">${esc(t('nichtsNeu'))}</p>`}
       ${sichtbar.length ? `<p class="hinweis wischtipp">${esc(t('wischTippNeu'))}</p>` : ''}
       ${weg.length ? `<h2><button type="button" class="archivkopf" data-tun="archivUm" aria-expanded="${archivAuf}"><span>${archivAuf ? '▾' : '▸'}</span> ${esc(t('archiv'))} (${weg.length})</button></h2>${archivAuf ? weg.map(f => folgeZeile(a, f, false)).join('') + `<p class="hinweis wischtipp">${esc(t('wischTippArchiv'))}</p>` : ''}` : ''}
@@ -645,6 +704,7 @@
     return `<h2>${esc(t('allgemein'))}</h2>
       <div class="karte">
         <label>${esc(t('sprache'))}${wahl('sprache', Object.keys(SPRACHEN), e.sprache, s => SPRACHEN[s]._name)}</label>
+        <label>${esc(t('startbildAn'))}<input type="checkbox" data-wahl="startbild"${e.startbild !== false ? ' checked' : ''}></label>
       </div>
       <h2>${esc(t('einstellungen'))}</h2>
       <div class="karte">
@@ -673,8 +733,7 @@
         <div class="knoepfe"><button type="button" data-tun="morgen">${esc(t('testMorgen'))}</button><button type="button" data-tun="fake">${esc(t('testFolge'))}</button>
         <button type="button" data-tun="testloeschen">${esc(t('testReset'))}</button><button type="button" data-tun="testaus">${esc(t('testAus'))}</button></div></div>` : ''}
       <div class="karte"><strong>${esc(t('castTitel'))}</strong><p class="hinweis" id="caststand">${esc(t('cast_' + cast_.stand(), { name: cast_.geraet() }))}</p></div>
-      <p class="hinweis fuss" data-tun="version">${esc(t('version', { v: MARKE.version }))}</p>
-      <p class="hinweis fuss">${esc(t('splashFuss'))}</p>`;
+`;
   }
 
   // ---- Zurück-Geste: eine Seite zurück statt die App zu beenden ----
@@ -715,6 +774,10 @@
     zeichneLeiste();
     $('castknopf').classList.toggle('an', cast_.aktiv());
     $('castknopf').setAttribute('aria-label', t('castTitel'));
+    $('hoch').setAttribute('aria-label', t('nachOben'));
+    // Name und Version wie auf dem Startbild. Im Menü schaltet siebenmal Antippen den Testmodus ein.
+    $('appfuss').textContent = `${t('splashFuss')} · v${MARKE.version}`;
+    if (seite === 'einstellungen') $('appfuss').dataset.tun = 'version'; else delete $('appfuss').dataset.tun;
     // Nicht neu zeichnen, während jemand tippt oder wählt.
     const fokus = document.activeElement;
     if (fokus && inhalt.contains(fokus) && (fokus.type === 'url' && fokus.value || fokus.tagName === 'SELECT' || fokus.id === 'aboFilter' && seite === 'abos' && !offen)) return;
@@ -818,6 +881,7 @@
       $('bildplatz').append(player.bild);
     }
     zeichneZeit();
+    zeigeNotizen(f);
   }
 
   const schlafWert = () => { const s = player.schlafStand(); return !s ? 'aus' : s.art === 'folge' ? 'folge' : String(s.min); };
@@ -866,6 +930,7 @@
       <p class="hinweis">${[podLink(a.url, a.titel), esc(datum(f.datum)), esc(minuten(f.dauer))].filter(Boolean).join(' · ')}</p>
       <div class="notizen">${notizenHtml(f)}</div><div class="knoepfe"><button type="button" data-tun="schliessen">${esc(t('schliessen'))}</button></div>`);
     oeffneBlatt();
+    zeigeNotizen(f);
   }
 
   // ---- Sicherung als Datei ----
@@ -1255,6 +1320,7 @@
       a.ts = Date.now(); store.sichern('abos'); player.neuTempo();
     }
     else if (w === 'videoNurTon') { D.einstellungen.videoNurTon = e.target.checked; store.sichern('einstellungen'); }
+    else if (w === 'startbild') { D.einstellungen.startbild = e.target.checked; store.sichern('einstellungen'); }
     else { D.einstellungen[w] = w === 'sprache' ? e.target.value : Number(e.target.value); store.sichern('einstellungen'); }
     e.target.blur();
     zeichne();
@@ -1290,6 +1356,15 @@
 
   document.addEventListener('input', e => { if (e.target.id === 'aboFilter') { aboFilter = e.target.value; filtereAbos(); } });
   $('castknopf').addEventListener('click', verbinde);
+  // „Nach oben“: erscheint, wenn man weiter unten ein Stück zurückscrollt, und verschwindet beim Weiterlesen.
+  let scrollStand = 0;
+  addEventListener('scroll', () => {
+    const y = scrollY, weg = y - scrollStand;
+    if (y >= 400 && Math.abs(weg) < 8) return;
+    $('hoch').hidden = y < 400 || weg > 0;
+    scrollStand = y;
+  }, { passive: true });
+  $('hoch').addEventListener('click', () => scrollTo(0, 0));
   $('neuladen').addEventListener('click', () => aktualisiere(true));
   $('leisteSpiel').addEventListener('click', () => player.umschalten());
   $('leisteWeiter').addEventListener('click', () => player.weiter());
@@ -1297,6 +1372,7 @@
   addEventListener('player', () => { zeichne(); });
   addEventListener('downloads', () => { zeichne(); });
   addEventListener('zeit', zeichneZeit);
+  addEventListener('zeit', zeichneBalken);
   addEventListener('abspiel-fehler', () => melde(t('abspielFehler')));
   addEventListener('speicher-voll', () => melde(t('speicherVoll')));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) aktualisiere(false); });
@@ -1309,6 +1385,7 @@
   if (gemerkt?.sk) ({ seite, offen, bauen, einstOffen } = gemerkt);
   history.replaceState(navStand(), '');
   zeichne();
+  raeumeNachgeladeneAuf();
   aktualisiere(false);
   downloads.bereit.then(zeichne);
   assistent.nimmEinladung().then(ok => { if (ok) { melde(t('cfOk')); aktualisiere(true); } });
