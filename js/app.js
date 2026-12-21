@@ -315,7 +315,7 @@
         <button type="button" data-tun="plStandard" data-id="${esc(p.id)}" aria-pressed="${std}"${std ? ' disabled' : ''}>★ ${esc(t(std ? 'listeIstStandard' : 'alsStandard'))}</button>
         ${gehoert ? `<button type="button" data-tun="plGehoerte" data-id="${esc(p.id)}">${esc(t('gehoerteRaus'))}</button>` : ''}
         ${playlisten.fest(p.id) ? '' : `<button type="button" data-tun="plLoeschen" data-id="${esc(p.id)}">🗑 ${esc(t('listeLoeschen'))}</button>`}</div>
-      <div data-liste="pl:${esc(p.id)}">${folgen.map(f => folgeZeile(aboOderKopie(f), f, true, { ziehbar: true, immerLaden: true })).join('')}</div>
+      <div data-liste="pl:${esc(p.id)}">${folgen.map(f => folgeZeile(aboOderKopie(f), f, true, { ziehbar: true, immerLaden: true, listeBearbeiten: folgen.length })).join('')}</div>
       ${folgen.length ? `<p class="hinweis wischtipp">${esc(t('wischTippListe'))}</p>` : `<p class="hinweis">${esc(t('listeLeer'))}</p>`}`;
   }
 
@@ -624,14 +624,15 @@
     if (dran(f)) player.umschalten(); else player.spiele([f]);
   }
 
-  function folgeZeile(a, f, mitBild = true, { ziehbar = false, immerLaden = false } = {}) {
+  function folgeZeile(a, f, mitBild = true, { ziehbar = false, immerLaden = false, listeBearbeiten = 0 } = {}) {
     const z = store.folge(f.key), weg = archiviert(a, f);
     const info = [mitBild ? podLink(a.url, a.titel) : '', ...[datum(f.datum), minuten(f.dauer), z.gehoert ? t('gehoert') : (z.pos ? uhr(z.pos) : '')].map(esc)].filter(Boolean).join(' · ');
     return `<div class="zeile${z.gehoert ? ' gehoert' : ''}" data-key="${esc(f.key)}" data-feed="${esc(a.url)}"${ziehbar ? ' data-ziehbar' : ''}>
+      ${listeBearbeiten > 1 ? `<span class="griff" role="button" aria-label="${esc(t('griffZiehen'))}" title="${esc(t('griffZiehen'))}">≡</span>` : ''}
       ${mitBild ? bildHtml(f.bild, a.titel) : ''}
       <div class="haupttext"><button type="button" class="mitte" data-tun="info"><span class="titel">${esc(f.titel)}</span></button>
       <span class="unter" data-tun="info">${istVideo(f) ? `<span class="video">${esc(t('video'))}</span> ` : ''}${info}</span>
-      <div class="chips">${weg && !immerLaden ? '' : ladeKnopf(f)}<button type="button" class="stern${z.fav ? ' da' : ''}" data-tun="fav" aria-label="${esc(t('favorit'))}" aria-pressed="${!!z.fav}">${z.fav ? '★' : '☆'}</button>${hoerBalken(f, z)}</div></div>
+      <div class="chips">${weg && !immerLaden ? '' : ladeKnopf(f)}<button type="button" class="stern${z.fav ? ' da' : ''}" data-tun="fav" aria-label="${esc(t('favorit'))}" aria-pressed="${!!z.fav}">${z.fav ? '★' : '☆'}</button>${hoerBalken(f, z)}${listeBearbeiten ? `<button type="button" class="entfernen" data-tun="listeRaus" aria-label="${esc(t('wischRaus'))}" title="${esc(t('wischRaus'))}">✕</button>` : ''}</div></div>
       ${spielKnoepfe(f)}
     </div>`;
   }
@@ -1278,6 +1279,11 @@
       springeZuZeit(f, Number(k.dataset.s));
     }
     else if (tun === 'plWahl' && f) waehlePlaylist(f);
+    else if (tun === 'listeRaus' && f && inListe) {
+      const id = inListe.dataset.liste.slice(3), weg = playlisten.raus(id, [f.key]);
+      zeichne();
+      melde(t('ausListe'), t('rueckgaengig'), () => { playlisten.wiederRein(id, weg); zeichne(); }, 'loeschen');
+    }
     else if (tun === 'inListe') inGewaehlte(k.dataset.id);
     else if (tun === 'plStandard') { playlisten.setzeStandard(k.dataset.id); zeichne(); }
     else if (tun === 'plGehoerte') {
@@ -1568,8 +1574,11 @@
     if (z && z.parentElement.children.length > 1 && !e.target.closest('button:not(.mitte), input, select, a')) item = z;
     if (!item) return;
     haltAus();
-    item.classList.add('haelt');
-    halt = { item, id: e.pointerId, px: e.clientX + scrollX, py: e.clientY + scrollY, x: e.clientX, y: e.clientY, timer: setTimeout(starteZiehen, HALTEN) };
+    // Am Griff (≡) einer Playlist-Zeile geht das Schieben sofort los, ohne Halten.
+    const amGriff = !!(z && e.target.closest('.griff'));
+    if (!amGriff) item.classList.add('haelt');
+    halt = { item, id: e.pointerId, px: e.clientX + scrollX, py: e.clientY + scrollY, x: e.clientX, y: e.clientY, timer: amGriff ? 0 : setTimeout(starteZiehen, HALTEN) };
+    if (amGriff) starteZiehen();
   });
   document.addEventListener('pointermove', e => {
     if (halt && e.pointerId === halt.id && Math.hypot(e.clientX - halt.x, e.clientY - halt.y) > RUHE) haltAus();
