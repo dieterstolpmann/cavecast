@@ -14,8 +14,8 @@
     const liste = player.reihe();
     const i = liste.findIndex(f => f.audio === adresse);
     if (i < 0) return melde();
-    liste.slice(0, i).forEach(f => { if (!store.folge(f.key).gehoert) store.setzeFolge(f.key, { gehoert: true, pos: 0 }); });
-    if (m.playerState === 'IDLE' && m.idleReason === 'FINISHED') store.setzeFolge(liste[i].key, { gehoert: true, pos: 0 });
+    liste.slice(0, i).forEach(f => { if (!store.folge(f.key).gehoert) store.setzeFolge(f.key, { gehoert: true, gehoertAm: Date.now(), pos: 0 }); });
+    if (m.playerState === 'IDLE' && m.idleReason === 'FINISHED') store.setzeFolge(liste[i].key, { gehoert: true, gehoertAm: Date.now(), pos: 0 });
     player.setzeNr(i);
   }
 
@@ -58,6 +58,8 @@
     laeuft: () => !!fern && fern.isConnected && !fern.isPaused,
     spiele,
     umschalten: () => steuerung.playOrPause(),
+    stelle: () => fern?.currentTime || 0,
+    springeZu(s) { fern.currentTime = Math.max(0, s); steuerung.seek(); },
     springe(s) { fern.currentTime = Math.max(0, fern.currentTime + s); steuerung.seek(); },
     weiter: () => medium()?.queueNext(() => {}, () => {}),
     zurueck: () => medium()?.queuePrev(() => {}, () => {})

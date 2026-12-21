@@ -4,19 +4,22 @@
 
 https://dieterstolpmann.github.io/cavecast/
 
-- Suche nach Name oder Thema, mit Sprachfilter (Apple Podcasts und fyyd.de)
+- Suche nach Name oder Thema, mit Sprachfilter (mehrere Sprachen zugleich; Apple Podcasts und fyyd.de)
 - Morgenroutine: die neuesten Folgen ausgewählter Podcasts nacheinander
-- Archiv und automatisches Aufräumen je Podcast
+- Aufräumen je Podcast mit eigenen Regeln (nur die neuesten, Ungehörte der letzten Tage, alles Ungehörte), Archiv, Wischen auf einer Folge (Archiv, Löschen, zurückholen) mit Rückgängig
+- Große Wiedergabeseite mit Shownotes, einstellbaren Sprungweiten, Tempo je Podcast, Favoriten, Lesezeichen, Schlaf-Timer und „Weiterhören“
+- Abos als Kacheln oder kompakt, Reihenfolge per Ziehen
+- Sicherung als Datei (Abos, Routine, Hörstände, Favoriten, Lesezeichen, Einstellungen; ohne Zugangsdaten des Vermittlers)
 - Abos per Feed-Adresse oder OPML-Datei
 - Wiedergabe auf Google-Cast-Geräten
 - Herunterladen; bei Anbietern, die das im Browser nicht erlauben, über einen eigenen Vermittler (Cloudflare Workers, die App führt durch die Einrichtung)
 - Deutsch und Englisch, Daten nur auf dem Gerät
 
-Entwicklungsversion.
+Entwicklungsversion (0.8).
 
 ## English
 
-A simple podcast and videocast player as a web app: morning routine, per-podcast archive rules, OPML import, Google Cast, downloads (optionally through your own Cloudflare Worker), German and English, all data stays on your device. Development version.
+A simple podcast and videocast player as a web app: morning routine, per-podcast archive rules, OPML import, Google Cast, downloads (optionally through your own Cloudflare Worker), per-podcast cleanup rules, show notes, favorites, bookmarks, sleep timer, backup to a file, German and English, all data stays on your device. Development version (0.8).
 
 ## Lizenz / License
 

@@ -99,9 +99,9 @@
       weiter = dann || null;
       abbruch = sonst || null;
       frage(anlass);
-      if (!d.open) d.showModal();
+      (window.oeffneDialog || (x => x.showModal()))(d);
     },
-    einrichten() { weiter = abbruch = null; anleitung(); if (!d.open) d.showModal(); },
+    einrichten() { weiter = abbruch = null; anleitung(); (window.oeffneDialog || (x => x.showModal()))(d); },
     code: ladeCode,
     einladungslink: () => einst().vermittler &&
       `${location.origin}${location.pathname}#einladung=${btoa(JSON.stringify([einst().vermittler.adresse, einst().vermittler.schluessel]))}`,
@@ -117,7 +117,7 @@
         d.innerHTML = `<h3>${t('cfAnnehmen')}</h3><p>${t('cfAnnehmenText')}</p><p class="hinweis" id="cfZiel"></p>
           <div class="knoepfe"><button type="button" class="haupt" data-cf="ja">${t('cfAnnehmenJa')}</button><button type="button" data-cf="nein">${t('cfAnnehmenNein')}</button></div>`;
         d.querySelector('#cfZiel').textContent = v.adresse;
-        d.showModal();
+        (window.oeffneDialog || (x => x.showModal()))(d);
       });
       if (!ja) return false;
       if (!await pruefe(v).catch(() => false)) return false;

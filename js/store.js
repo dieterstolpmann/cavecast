@@ -10,7 +10,7 @@
     abos: lies('abos', []),
     routine: lies('routine', []),
     folgen: lies('folgen', {}),
-    einstellungen: Object.assign({ sprache: navigator.language.startsWith('de') ? 'de' : 'en', tempo: 1, alter: 36 }, lies('einstellungen', {})),
+    einstellungen: Object.assign({ sprache: navigator.language.startsWith('de') ? 'de' : 'en', tempo: 1, alter: 36, sprungZ: 10, sprungV: 30 }, lies('einstellungen', {})),
     versatz: test ? lies('versatz', 0) : 0
   };
   const cache = lies('cache', {});

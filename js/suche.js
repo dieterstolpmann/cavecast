@@ -48,7 +48,7 @@
   }
 
   // sprache '' = alle Sprachen
-  async function finde(begriff, sprache) {
+  async function findeEine(begriff, sprache) {
     const [a, f] = await Promise.allSettled([apple(begriff, sprache), fyyd(begriff, sprache)]);
     if (a.status === 'rejected' && f.status === 'rejected') throw a.reason;
     const vonApple = a.value || [], vonFyyd = f.value || [];
@@ -72,6 +72,22 @@
       marken.forEach(m => gesehen.add(m));
       return true;
     }).slice(0, 25);
+  }
+
+  // sprachen: Liste (leer = alle). Jede Sprache wird einzeln gesucht, die Treffer wechseln sich ab, damit keine Sprache untergeht.
+  async function finde(begriff, sprachen) {
+    const liste = Array.isArray(sprachen) ? sprachen : [sprachen || ''];
+    if (liste.length <= 1) return findeEine(begriff, liste[0] || '');
+    const ergebnisse = await Promise.allSettled(liste.map(s => findeEine(begriff, s)));
+    const guten = ergebnisse.filter(e => e.status === 'fulfilled').map(e => e.value);
+    if (!guten.length) throw ergebnisse[0].reason;
+    const gesehen = new Set(), aus = [];
+    for (let i = 0; aus.length < 30 && guten.some(g => i < g.length); i++) {
+      for (const g of guten) {
+        if (i < g.length && !gesehen.has(g[i].feed)) { gesehen.add(g[i].feed); aus.push(g[i]); }
+      }
+    }
+    return aus;
   }
 
   window.suche = { finde };
