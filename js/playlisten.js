@@ -14,14 +14,31 @@
   }
   const istFestName = name => name.trim().toLowerCase() === FEST_NAME.toLowerCase();
   const finde = id => { sorge(); return D.playlists.find(p => p.id === id); };
-  const standardId = () => finde(D.einstellungen.standardPlaylist)?.id || FEST;
+  // Eine Smart-Playlist (mit Regel) kann nicht Standard sein: dorthin wird von Hand nichts gelegt.
+  const standardId = () => { const p = finde(D.einstellungen.standardPlaylist); return p && !p.regel ? p.id : FEST; };
+
+  // Regel einer Smart-Playlist, immer in gültiger Form: Quelle „neu“ (wie Heute/Neu), „alle“ oder eine Liste von Podcast-Adressen.
+  const SORTEN = ['heute', 'neu', 'alt', 'kurz'], VORLAGEN = ['neu', 'angefangen', 'kurz', 'lang', 'geladen', 'eigen'];
+  const zahl = (x, max) => { const n = Math.floor(Number(x)); return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 0; };
+  function regelSauber(x) {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+    const quelle = Array.isArray(x.quelle) ? x.quelle.filter(u => typeof u === 'string' && u.length < 2000).slice(0, 200) : x.quelle === 'neu' ? 'neu' : 'alle';
+    const r = {
+      quelle, ungehoert: !!x.ungehoert, angefangen: !!x.angefangen, geladen: !!x.geladen, fav: !!x.fav,
+      minMin: zahl(x.minMin, 600), maxMin: zahl(x.maxMin, 600),
+      sortierung: SORTEN.includes(x.sortierung) ? x.sortierung : 'neu', max: zahl(x.max, 100) || 20
+    };
+    if (VORLAGEN.includes(x.vorlage)) r.vorlage = x.vorlage;
+    return r;
+  }
   // Nach Abgleich oder eingespielter Sicherung gleich wieder ergänzen.
   window.addEventListener('gesichert', e => { if (e.detail.includes('playlists')) sorge(); });
   sorge();
 
-  function neu(name) {
+  function neu(name, regel) {
     if (istFestName(name)) return finde(FEST);
     const p = { id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name.slice(0, 60), eintraege: [] };
+    if (regel) p.regel = regelSauber(regel);
     D.playlists.push(p);
     sichern();
     return p;
@@ -29,7 +46,15 @@
 
   window.playlisten = {
     alle: () => { sorge(); return D.playlists; },
-    finde, neu, standardId,
+    finde, neu, standardId, regelSauber,
+    smart: id => !!finde(id)?.regel,
+    // Neue Regel für eine Smart-Playlist (die Vorlagen-Kennung bleibt).
+    setzeRegel(id, regel) {
+      const p = finde(id);
+      if (!p?.regel) return;
+      p.regel = regelSauber(Object.assign({ vorlage: p.regel.vorlage }, regel));
+      sichern();
+    },
     standard: () => finde(standardId()),
     fest: id => id === FEST,
     hat: key => D.playlists.some(p => p.eintraege.some(e => e.key === key)),
@@ -43,7 +68,7 @@
     // false = stand schon drauf.
     dazu(id, key, kopie) {
       const p = finde(id);
-      if (!p || p.eintraege.some(e => e.key === key)) return false;
+      if (!p || p.regel || p.eintraege.some(e => e.key === key)) return false;
       p.eintraege.push({ key, kopie });
       sichern();
       return true;
@@ -88,6 +113,7 @@
       sichern();
     },
     setzeStandard(id) {
+      if (finde(id)?.regel) return;
       D.einstellungen.standardPlaylist = id;
       store.sichern('einstellungen');
     }

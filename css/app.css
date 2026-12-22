@@ -333,3 +333,24 @@ input[type=text][data-wahl=plName] { font-weight: 700; font-size: 17px; }
 
 /* Titel möglichst in einer Zeile: in den Folgenzeilen etwas kleineres Bild, damit mehr Platz bleibt. */
 .zeile > .bild { width: 50px; height: 50px; }
+
+/* Abspielknopf unten rechts in der Zeile: der Titel läuft in voller Breite darüber, Info und Knöpfe halten Abstand. */
+.zeile[data-key] > .spiel { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 8px; }
+.zeile[data-key] > .haupttext { padding-right: 0; }
+.zeile[data-key] > .haupttext > .unter, .zeile[data-key] > .haupttext > .chips { margin-right: 52px; }
+.zeile[data-key]:has(.spielart) > .haupttext > .unter, .zeile[data-key]:has(.spielart) > .haupttext > .chips { margin-right: 100px; }
+
+/* Smart-Playlisten: Regel-Formular */
+.regelform { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.regelform h3 { margin: 0; font-size: 14px; }
+.regelform .feld { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-secondary); }
+.regelform .feld select, .regelform .feld input { min-height: 44px; font-size: 15px; }
+.regelform .haken { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 15px; }
+.regelform .haken input { width: 22px; height: 22px; flex: none; }
+.regelform .zweifeld { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.regelform .podauswahl { max-height: 200px; overflow: auto; padding-left: 4px; }
+.regeltext { color: var(--color-accent); }
+.smartneu button { flex: 1 1 auto; }
+.regelform select, .regelform input[type=number] { width: 100%; box-sizing: border-box; min-height: 44px; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 8px 10px; text-align: left; }
+.regelform .feld { margin: 0; }
+.regelform .haken { margin: 0; }

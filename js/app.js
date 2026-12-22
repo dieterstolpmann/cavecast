@@ -4,13 +4,14 @@
   const $ = id => document.getElementById(id);
   const inhalt = $('inhalt'), blatt = $('blatt');
   const TAG = 86400000, BEHALTEN = 500;   // so viele Folgen merkt sich die App je Podcast höchstens
-  let seite = 'heute', offen = null, bauen = false, mehrOffen = false, laedt = 0, laufend = null, blattArt = '', archivAuf = false, einstOffen = false, routineAuf = false, aboFilter = '', holtAeltere = '';
+  let seite = 'heute', offen = null, bauen = false, mehrOffen = false, optOffen = false, regelAuf = false, stdFrage = null, laedt = 0, laufend = null, blattArt = '', archivAuf = false, einstOffen = false, routineAuf = false, aboFilter = '', holtAeltere = '';
 
   // Untere Leiste wie beim CAVEplanner: Linien-Symbol mit kleinem Wort, „Menü“ ganz rechts.
   const symbol = i => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${i}</svg>`;
   const LEISTE = [
     ['heute', 'heute', symbol('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>')],
     ['abos', 'abos', symbol('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>')],
+    ['listen', 'listenTitel', symbol('<path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/>')],
     ['suche', 'suche', symbol('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>')],
     ['einstellungen', 'menue', symbol('<path d="M3 6h18M3 12h18M3 18h18"/>')],
   ];
@@ -276,7 +277,30 @@
   }
   const neuHeute = () => geordnet(D.einstellungen.neuReihe, neue());
   const neuPodcast = a => geordnet(a.reihe, ordne(a, folgenVon(a).filter(f => !archiviert(a, f))));
-  const listenFolgen = p => p.eintraege.map(e => folgeZu(e.key)).filter(Boolean);
+  // Smart-Playlist: die Folgen entstehen jedes Mal neu aus der Regel, nichts wird gespeichert.
+  function smartFolgen(r) {
+    const feeds = Array.isArray(r.quelle) ? r.quelle : null;
+    let pool;
+    if (r.fav && r.quelle !== 'neu') pool = favKeys().map(folgeZu).filter(f => f && (!feeds || feeds.includes(f.feed)));   // Favoriten gibt es auch von abbestellten Podcasts
+    else if (r.quelle === 'neu') pool = neuHeute();
+    else pool = D.abos.filter(a => !feeds || feeds.includes(a.url)).flatMap(a => folgenVon(a).filter(f => !archiviert(a, f)));
+    const min = (r.minMin || 0) * 60, max = (r.maxMin || 0) * 60;
+    let aus = pool.filter(f => {
+      const z = store.folge(f.key);
+      if (r.ungehoert && z.gehoert) return false;
+      if (r.angefangen && !(z.pos > 0 && !z.gehoert)) return false;
+      if (r.geladen && !downloads.hat(f.key)) return false;
+      if (r.fav && !z.fav) return false;
+      if ((min || max) && !f.dauer) return false;
+      return (!min || f.dauer >= min) && (!max || f.dauer <= max);
+    });
+    const art = r.sortierung === 'heute' && r.quelle !== 'neu' ? 'neu' : r.sortierung;
+    if (art === 'neu') aus = aus.slice().sort((x, y) => y.datum - x.datum);
+    else if (art === 'alt') aus = aus.slice().sort((x, y) => x.datum - y.datum);
+    else if (art === 'kurz') aus = aus.slice().sort((x, y) => (x.dauer || 1e9) - (y.dauer || 1e9));
+    return aus.slice(0, r.max || 20);
+  }
+  const listenFolgen = p => p.regel ? smartFolgen(p.regel) : p.eintraege.map(e => folgeZu(e.key)).filter(Boolean);
   // was: 'heute', 'pod' (offene Podcast-Seite) oder 'pl:Kennung'
   function folgenDer(was) {
     if (was === 'heute') return neuHeute();
@@ -284,10 +308,27 @@
     const p = playlisten.finde(was.slice(3));
     return p ? listenFolgen(p) : [];
   }
-  const alleKnopf = was => `<button type="button" class="sortknopf" data-tun="alle" data-was="${esc(was)}" aria-label="${esc(t('alleAbspielenLang'))}">▶ ${esc(t('alleAbspielen'))}</button>`;
+  // „Alle abspielen“ ist zugleich Anhalten und Weiter: der Knopf folgt dem Zustand der Liste, die damit gestartet wurde.
+  let alleQuelle = null;   // { was, liste }: die Reihe, die „Alle“ zuletzt gestartet hat
+  function alleStand(was) {
+    if (!alleQuelle || alleQuelle.was !== was || player.reihe() !== alleQuelle.liste) return 'aus';
+    const f = player.aktuell();
+    if (!f) return 'aus';
+    return laeuft() ? 'laeuft' : store.folge(f.key).gehoert ? 'aus' : 'pause';
+  }
+  // kurz: für den kleinen Knopf über der Liste, sonst der lange Text
+  const alleSicht = (was, kurz) => {
+    const s = alleStand(was);
+    if (s === 'laeuft') return { zeichen: '⏸', wort: t('anhalten'), lang: t('anhalten') };
+    if (s === 'pause') return { zeichen: '▶', wort: t(kurz ? 'alleWeiter' : 'alleWeiterLang'), lang: t('alleWeiterLang') };
+    return { zeichen: '▶', wort: t(kurz ? 'alleAbspielen' : 'alleAbspielenLang'), lang: t('alleAbspielenLang') };
+  };
+  const alleKnopf = was => { const s = alleSicht(was, true); return `<button type="button" class="sortknopf" data-tun="alle" data-was="${esc(was)}" aria-label="${esc(s.lang)}">${s.zeichen} ${esc(s.wort)}</button>`; };
   function spieleAlle(was) {
+    if (alleStand(was) !== 'aus') return player.umschalten();
     const liste = folgenDer(was).filter(f => !store.folge(f.key).gehoert);
     if (!liste.length) return melde(t('alleGehoert'));
+    alleQuelle = { was, liste };
     player.spiele(liste);
     zeigeWennBild();
   }
@@ -297,26 +338,88 @@
       <button class="haupt">${esc(t('anlegen'))}</button></form>`;
   function listenStand(p) {
     const min = Math.round(listenFolgen(p).filter(f => !store.folge(f.key).gehoert).reduce((s, f) => s + (f.dauer || 0), 0) / 60);
-    return t('listenStand', { n: p.eintraege.length, min }) + (p.id === playlisten.standardId() ? ' · ★ ' + t('listeIstStandard') : '');
+    return t('listenStand', { n: p.regel ? listenFolgen(p).length : p.eintraege.length, min }) + (p.id === playlisten.standardId() ? ' · ★ ' + t('listeIstStandard') : '');
+  }
+  // Eigene Seite in der unteren Leiste: Übersicht aller Playlisten, darin eine Liste öffnen.
+  function seiteListenTab() {
+    if (offen?.startsWith('pl:')) { const p = playlisten.finde(offen.slice(3)); if (p) return seiteListe(p); }
+    offen = null;
+    return seiteListen();
   }
   function seiteListen() {
-    return `<div class="knoepfe"><button type="button" data-tun="zu">${esc(t('zurueck'))}</button></div>
-      <h2>☰ ${esc(t('listenTitel'))}</h2><p class="hinweis">${esc(t('listenHinweis'))}</p>
-      ${playlisten.alle().map(p => `<div class="zeile"><div class="haupttext"><button type="button" class="mitte" data-tun="oeffneListe" data-id="${esc(p.id)}"><span class="titel">${esc(p.name)}</span><span class="unter">${esc(listenStand(p))}</span></button></div>
-        <button type="button" class="rund haupt" data-tun="alle" data-was="pl:${esc(p.id)}" aria-label="${esc(t('alleAbspielenLang'))}">▶</button></div>`).join('')}
-      ${neuListeForm()}`;
+    return `<h2>${esc(t('listenTitel'))}</h2><p class="hinweis">${esc(t('listenHinweis'))}</p>
+      ${playlisten.alle().map(p => `<div class="zeile"><div class="haupttext"><button type="button" class="mitte" data-tun="oeffneListe" data-id="${esc(p.id)}"><span class="titel">${p.regel ? '✦ ' : ''}${esc(p.name)}</span><span class="unter">${esc(listenStand(p))}</span></button></div>
+        <button type="button" class="rund haupt" data-tun="alle" data-was="pl:${esc(p.id)}" aria-label="${esc(alleSicht('pl:' + p.id).lang)}">${alleSicht('pl:' + p.id).zeichen}</button></div>`).join('')}
+      ${neuListeForm()}${smartAuswahl()}`;
+  }
+  // Fertige Regeln zum Anlegen (Vorlage: Kennung, Name, Regel) und der Weg zur eigenen Regel.
+  const SMART = [
+    ['neu', 'smartNeu', { quelle: 'neu', ungehoert: true, sortierung: 'heute', max: 100 }],
+    ['angefangen', 'smartAngefangen', { quelle: 'alle', angefangen: true, sortierung: 'neu', max: 50 }],
+    ['kurz', 'smartKurz', { quelle: 'alle', ungehoert: true, maxMin: 15, sortierung: 'neu', max: 30 }],
+    ['lang', 'smartLang', { quelle: 'alle', ungehoert: true, minMin: 45, sortierung: 'neu', max: 30 }],
+    ['geladen', 'smartGeladen', { quelle: 'alle', ungehoert: true, geladen: true, sortierung: 'neu', max: 50 }],
+  ];
+  function smartAuswahl() {
+    const da = v => playlisten.alle().some(p => p.regel?.vorlage === v);
+    const knoepfe = SMART.filter(([v]) => !da(v)).map(([v, name]) => `<button type="button" data-tun="smartNeu" data-v="${v}">＋ ${esc(t(name))}</button>`).join('');
+    return `<h2>✦ ${esc(t('smartTitel'))}</h2><p class="hinweis">${esc(t('smartUebersicht'))}</p>
+      <div class="knoepfe smartneu">${knoepfe}<button type="button" data-tun="smartNeu" data-v="eigen">＋ ${esc(t('smartEigen'))}</button></div>`;
+  }
+  const regelText = r => {
+    const teile = [Array.isArray(r.quelle) ? t('rTextBestimmt', { n: r.quelle.length }) : t(r.quelle === 'neu' ? 'rTextNeu' : 'rTextAlle')];
+    for (const [feld, wort] of [['ungehoert', 'rUngehoert'], ['angefangen', 'rAngefangen'], ['geladen', 'rGeladen'], ['fav', 'rFav']]) if (r[feld]) teile.push(t(wort));
+    if (r.minMin && r.maxMin) teile.push(t('rTextZwischen', { von: r.minMin, bis: r.maxMin }));
+    else if (r.minMin) teile.push(t('rTextUeber', { n: r.minMin }));
+    else if (r.maxMin) teile.push(t('rTextUnter', { n: r.maxMin }));
+    teile.push(t({ heute: 'rSortHeute', neu: 'rSortNeu', alt: 'rSortAlt', kurz: 'rSortKurz' }[r.sortierung] || 'rSortNeu'), t('rTextMax', { n: r.max }));
+    return teile.join(' · ');
+  };
+  function regelForm(p) {
+    const r = p.regel, bestimmt = Array.isArray(r.quelle), q = bestimmt ? 'bestimmt' : r.quelle;
+    const box = (name, wort) => `<label class="haken radiozeile"><input type="checkbox" name="${name}"${r[name] ? ' checked' : ''}> ${esc(t(wort))}</label>`;
+    const opt = (v, wort, an) => `<option value="${v}"${an ? ' selected' : ''}>${esc(t(wort))}</option>`;
+    return `<div class="karte regelform" data-id="${esc(p.id)}"><h3>${esc(t('regelTitel'))}</h3>
+      <label class="feld untereinander">${esc(t('regelQuelle'))}<select name="quelle">${opt('neu', 'rQuelleNeu', q === 'neu')}${opt('alle', 'rQuelleAlle', q === 'alle')}${opt('bestimmt', 'rQuelleBestimmt', bestimmt)}</select></label>
+      ${bestimmt ? `<div class="podauswahl">${D.abos.map(a => `<label class="haken radiozeile"><input type="checkbox" name="rFeed" value="${esc(a.url)}"${r.quelle.includes(a.url) ? ' checked' : ''}> ${esc(a.titel)}</label>`).join('') || `<p class="hinweis">${esc(t('rKeinePodcasts'))}</p>`}</div>` : ''}
+      ${box('ungehoert', 'rUngehoert')}${box('angefangen', 'rAngefangen')}${box('geladen', 'rGeladen')}${box('fav', 'rFav')}
+      <div class="zweifeld"><label class="feld untereinander">${esc(t('rMinLabel'))}<input type="number" name="minMin" min="0" max="600" inputmode="numeric" value="${r.minMin || ''}" placeholder="0"></label>
+        <label class="feld untereinander">${esc(t('rMaxLabel'))}<input type="number" name="maxMin" min="0" max="600" inputmode="numeric" value="${r.maxMin || ''}" placeholder="–"></label></div>
+      <label class="feld untereinander">${esc(t('rSortLabel'))}<select name="sortierung">${q === 'neu' ? opt('heute', 'rSortHeute', r.sortierung === 'heute') : ''}${opt('neu', 'rSortNeu', r.sortierung === 'neu' || r.sortierung === 'heute' && q !== 'neu')}${opt('alt', 'rSortAlt', r.sortierung === 'alt')}${opt('kurz', 'rSortKurz', r.sortierung === 'kurz')}</select></label>
+      <label class="feld untereinander">${esc(t('rBegrenzung'))}<input type="number" name="max" min="1" max="100" inputmode="numeric" value="${r.max}"></label></div>`;
+  }
+  function liesRegel(el) {
+    const f = n => el.querySelector(`[name=${n}]`), q = f('quelle').value;
+    let sort = f('sortierung').value;
+    if (sort === 'heute' && q !== 'neu') sort = 'neu';
+    return {
+      quelle: q === 'bestimmt' ? [...el.querySelectorAll('[name=rFeed]:checked')].map(i => i.value) : q,
+      ungehoert: f('ungehoert').checked, angefangen: f('angefangen').checked, geladen: f('geladen').checked, fav: f('fav').checked,
+      minMin: f('minMin').value, maxMin: f('maxMin').value, sortierung: sort, max: f('max').value
+    };
   }
   function seiteListe(p) {
     const folgen = listenFolgen(p), std = p.id === playlisten.standardId(), gehoert = folgen.some(f => store.folge(f.key).gehoert);
     return `<div class="knoepfe"><button type="button" data-tun="zeigeListen">${esc(t('zurueck'))}</button></div>
       ${playlisten.fest(p.id) ? `<h3>${esc(p.name)}</h3>` : `<div class="suchfeld"><input type="text" data-wahl="plName" data-id="${esc(p.id)}" value="${esc(p.name)}" maxlength="60" aria-label="${esc(t('listeNameFeld'))}" enterkeyhint="done"></div>`}
-      <p class="hinweis">${esc(listenStand(p))}</p>
-      <div class="knoepfe"><button type="button" class="haupt" data-tun="alle" data-was="pl:${esc(p.id)}">▶ ${esc(t('alleAbspielenLang'))}</button>
-        <button type="button" data-tun="plStandard" data-id="${esc(p.id)}" aria-pressed="${std}"${std ? ' disabled' : ''}>★ ${esc(t(std ? 'listeIstStandard' : 'alsStandard'))}</button>
-        ${gehoert ? `<button type="button" data-tun="plGehoerte" data-id="${esc(p.id)}">${esc(t('gehoerteRaus'))}</button>` : ''}
-        ${playlisten.fest(p.id) ? '' : `<button type="button" data-tun="plLoeschen" data-id="${esc(p.id)}">🗑 ${esc(t('listeLoeschen'))}</button>`}</div>
-      <div data-liste="pl:${esc(p.id)}">${folgen.map(f => folgeZeile(aboOderKopie(f), f, true, { ziehbar: true, immerLaden: true, listeBearbeiten: folgen.length })).join('')}</div>
-      ${folgen.length ? `<p class="hinweis wischtipp">${esc(t('wischTippListe'))}</p>` : `<p class="hinweis">${esc(t('listeLeer'))}</p>`}`;
+      <p class="hinweis">${esc(listenStand(p))}</p>${p.regel ? `<p class="hinweis regeltext">✦ ${esc(regelText(p.regel))}</p>` : ''}
+      <div class="knoepfe"><button type="button" class="haupt" data-tun="alle" data-was="pl:${esc(p.id)}">${alleSicht('pl:' + p.id).zeichen} ${esc(alleSicht('pl:' + p.id).wort)}</button>
+        ${gehoert && !p.regel ? `<button type="button" data-tun="plGehoerte" data-id="${esc(p.id)}">${esc(t('gehoerteRaus'))}</button>` : ''}</div>
+      ${p.regel ? `<details class="mehr regel"${regelAuf ? ' open' : ''}><summary>✦ ${esc(t('regelAendern'))}</summary>${regelForm(p)}</details>` : ''}
+      <div data-liste="pl:${esc(p.id)}">${folgen.map(f => folgeZeile(aboOderKopie(f), f, true, p.regel ? { immerLaden: true } : { ziehbar: true, immerLaden: true, listeBearbeiten: folgen.length })).join('')}</div>
+      ${p.regel ? `<p class="hinweis">${esc(t(folgen.length ? 'smartHinweis' : 'smartLeer'))}</p>`
+        : folgen.length ? `<p class="hinweis wischtipp">${esc(t('wischTippListe'))}</p>` : `<p class="hinweis">${esc(t('listeLeer'))}</p>`}
+      ${listenOptionen(p, std)}`;
+  }
+  // Selten gebraucht, deshalb eingeklappt: Standard-Playlist ändern (mit Rückfrage) und Playlist löschen.
+  function listenOptionen(p, std) {
+    const alt = playlisten.standard()?.name || '';
+    const standard = p.regel ? '' : std ? `<p class="hinweis">★ ${esc(t('istStandardText'))}</p>`
+      : stdFrage === p.id ? `<div class="karte frage"><p>${esc(t('standardFrage', { name: p.name, alt }))}</p>
+          <div class="knoepfe"><button type="button" class="haupt" data-tun="plStandard" data-id="${esc(p.id)}">${esc(t('standardJa'))}</button><button type="button" data-tun="plStandardNein">${esc(t('abbrechenWort'))}</button></div></div>`
+      : `<div class="knoepfe"><button type="button" data-tun="plStandardFrage" data-id="${esc(p.id)}">★ ${esc(t('standardFestlegen'))}</button></div>`;
+    const loeschen = playlisten.fest(p.id) ? '' : `<div class="knoepfe"><button type="button" data-tun="plLoeschen" data-id="${esc(p.id)}">🗑 ${esc(t('listeLoeschen'))}</button></div>`;
+    return `<details class="mehr optionen"${optOffen || stdFrage === p.id ? ' open' : ''}><summary>${esc(t('optionen'))}</summary>${standard}${loeschen}</details>`;
   }
 
   // Eine Folge auf eine Playlist setzen (ohne die langen Texte, der Speicher ist klein).
@@ -336,7 +439,7 @@
     wahlVonPlayer = blatt.open && blattArt === 'player';
     blattArt = 'liste'; blatt.classList.remove('voll');
     fuelleBlatt(`<h3>${esc(t('waehleListe'))}</h3><p class="hinweis">${esc(f.titel)}</p>
-      <div class="listenwahl">${playlisten.alle().map(p => `<button type="button" data-tun="inListe" data-id="${esc(p.id)}">${p.id === playlisten.standardId() ? '★ ' : ''}${esc(p.name)}</button>`).join('')}</div>
+      <div class="listenwahl">${playlisten.alle().filter(p => !p.regel).map(p => `<button type="button" data-tun="inListe" data-id="${esc(p.id)}">${p.id === playlisten.standardId() ? '★ ' : ''}${esc(p.name)}</button>`).join('')}</div>
       ${neuListeForm()}<div class="knoepfe"><button type="button" data-tun="schliessen">${esc(t('schliessen'))}</button></div>`);
     oeffneBlatt();
   }
@@ -614,9 +717,9 @@
   function setzeNurTon(a, ein) { a.nurTon = ein; store.sichern('abos'); }
   function spielKnoepfe(f) {
     const spielt = player.aktuell()?.key === f.key && laeuft(), bild = spielt && player.mitBild();
-    if (!istVideo(f)) return `<button type="button" class="rund haupt" data-tun="spiel" aria-label="${esc(t(spielt ? 'anhalten' : 'abspielen'))}">${spielt ? '⏸' : '▶'}</button>`;
+    if (!istVideo(f)) return `<span class="spiel"><button type="button" class="rund haupt" data-tun="spiel" aria-label="${esc(t(spielt ? 'anhalten' : 'abspielen'))}">${spielt ? '⏸' : '▶'}</button></span>`;
     const knopf = (tun, klasse, wort, lang, an) => `<button type="button" class="rund spielart${klasse}" data-tun="${tun}" aria-label="${esc(t(an ? 'anhalten' : lang))}"><span aria-hidden="true">${an ? '⏸' : '▶'}</span><small>${esc(t(wort))}</small></button>`;
-    return knopf('spielBild', '', 'video', 'spielVideo', bild) + knopf('spiel', ' haupt', 'audio', 'spielAudio', spielt && !bild);
+    return `<span class="spiel">${knopf('spielBild', '', 'video', 'spielVideo', bild) + knopf('spiel', ' haupt', 'audio', 'spielAudio', spielt && !bild)}</span>`;
   }
   // Die Folge, die gerade dran ist, wird angehalten oder fortgesetzt, statt neu gestartet (die Reihe bleibt).
   const dran = f => player.aktuell()?.key === f.key && (cast_.aktiv() ? laeuft() || !store.folge(f.key).gehoert : player.bereit(f.key));
@@ -632,7 +735,7 @@
       ${mitBild ? bildHtml(f.bild, a.titel) : ''}
       <div class="haupttext"><button type="button" class="mitte" data-tun="info"><span class="titel">${esc(f.titel)}</span></button>
       <span class="unter" data-tun="info">${istVideo(f) ? `<span class="video">${esc(t('video'))}</span> ` : ''}${info}</span>
-      <div class="chips">${weg && !immerLaden ? '' : ladeKnopf(f)}<button type="button" class="stern${z.fav ? ' da' : ''}" data-tun="fav" aria-label="${esc(t('favorit'))}" aria-pressed="${!!z.fav}">${z.fav ? '★' : '☆'}</button>${hoerBalken(f, z)}${listeBearbeiten ? `<button type="button" class="entfernen" data-tun="listeRaus" aria-label="${esc(t('wischRaus'))}" title="${esc(t('wischRaus'))}">✕</button>` : ''}</div></div>
+      <div class="chips">${weg && !immerLaden ? '' : ladeKnopf(f)}${listeBearbeiten ? '' : `<button type="button" class="stern${z.fav ? ' da' : ''}" data-tun="fav" aria-label="${esc(t('favorit'))}" aria-pressed="${!!z.fav}">${z.fav ? '★' : '☆'}</button>`}${hoerBalken(f, z)}${listeBearbeiten ? `<button type="button" class="entfernen" data-tun="listeRaus" aria-label="${esc(t('wischRaus'))}" title="${esc(t('wischRaus'))}">✕</button>` : ''}</div></div>
       ${spielKnoepfe(f)}
     </div>`;
   }
@@ -752,13 +855,11 @@
   function seiteAbos() {
     if (offen === '*fav') return seiteFavoriten();
     if (offen === '*lz') return seiteLesezeichen();
-    if (offen === '*listen') return seiteListen();
-    if (offen?.startsWith('pl:')) { const p = playlisten.finde(offen.slice(3)); if (p) return seiteListe(p); offen = '*listen'; return seiteListen(); }
     if (offen && abo(offen)) return seitePodcast(abo(offen));
     offen = null;
     const ansicht = D.einstellungen.abosAnsicht === 'kompakt' ? 'kompakt' : 'kacheln';
     const knopf = (v, wort) => `<button type="button" data-tun="aboAnsicht" data-v="${v}" class="${ansicht === v ? 'da' : ''}" aria-pressed="${ansicht === v}">${esc(t(wort))}</button>`;
-    return `<div class="knoepfe sammel"><button type="button" data-tun="zeigeFav">★ ${esc(t('favTitel'))} (${favKeys().length})</button><button type="button" data-tun="zeigeLz">🔖 ${esc(t('lzTitel'))} (${lzAnzahl()})</button><button type="button" data-tun="zeigeListen">☰ ${esc(t('listenTitel'))} (${playlisten.alle().length})</button></div>
+    return `<div class="knoepfe sammel"><button type="button" data-tun="zeigeFav">★ ${esc(t('favTitel'))} (${favKeys().length})</button><button type="button" data-tun="zeigeLz">🔖 ${esc(t('lzTitel'))} (${lzAnzahl()})</button></div>
       ${D.abos.length ? `<div class="aboleiste"><div class="umschalter" role="group">${knopf('kacheln', 'ansichtKacheln')}${knopf('kompakt', 'ansichtKompakt')}</div><input type="search" id="aboFilter" value="${esc(aboFilter)}" placeholder="${esc(t('aboFilter'))}" aria-label="${esc(t('aboFilter'))}" autocomplete="off" enterkeyhint="done"></div>
         <p class="hinweis" id="aboLeer" hidden>${esc(t('aboFilterLeer'))}</p>` : ''}
       ${D.abos.length > 1 ? `<p class="hinweis klein">${esc(t('aboZiehHinweis'))}</p>` : ''}
@@ -931,6 +1032,7 @@
         + `<p class="zwischen">${esc(t('hilfeInListe'))}</p>`
         + gestenBild('raus', 'links', false, t('hilfeListeLinks')))
       + abschnitt('hilfeSchiebenT', absatz('hilfeSchieben'))
+      + abschnitt('hilfeSmartT', absatz('hilfeSmart'))
       + abschnitt('hilfeAbosT', absatz('hilfeAbos'))
       + abschnitt('hilfePlayerT', absatz('hilfePlayer'))
       + abschnitt('hilfeUnterwegsT', absatz('hilfeUnterwegs'))
@@ -1004,10 +1106,10 @@
     if (seite === 'einstellungen') $('appfuss').dataset.tun = 'version'; else delete $('appfuss').dataset.tun;
     // Nicht neu zeichnen, während jemand tippt oder wählt.
     const fokus = document.activeElement;
-    if (fokus && inhalt.contains(fokus) && (fokus.type === 'url' && fokus.value || fokus.tagName === 'SELECT' || fokus.dataset.wahl === 'plName' || fokus.name === 'plNeu' && fokus.value || fokus.id === 'aboFilter' && seite === 'abos' && !offen)) return;
+    if (fokus && inhalt.contains(fokus) && (fokus.type === 'url' && fokus.value || fokus.tagName === 'SELECT' || fokus.dataset.wahl === 'plName' || fokus.closest?.('.regelform') || fokus.name === 'plNeu' && fokus.value || fokus.id === 'aboFilter' && seite === 'abos' && !offen)) return;
     // Auf der Suchseite nur die Treffer erneuern, damit Eingabe und Tastatur stehen bleiben.
     if (seite === 'suche' && $('treffer')?.dataset.sprache === D.einstellungen.sprache) { $('treffer').innerHTML = trefferHtml(); $('sprachchips').innerHTML = sprachChips(); return; }
-    inhalt.innerHTML = seite === 'suche' ? seiteSuche() : seite === 'heute' ? seiteHeute() : seite === 'abos' ? seiteAbos() : seiteEinstellungen();
+    inhalt.innerHTML = seite === 'suche' ? seiteSuche() : seite === 'heute' ? seiteHeute() : seite === 'abos' ? seiteAbos() : seite === 'listen' ? seiteListenTab() : seiteEinstellungen();
     filtereAbos();
   }
 
@@ -1249,7 +1351,7 @@
   let tipps = 0, tippUhr;
   document.addEventListener('click', e => {
     const nav = e.target.closest('[data-seite]');
-    if (nav) { seite = nav.dataset.seite; offen = null; bauen = false; einstOffen = false; aboFilter = ''; zeichne(); scrollTo(0, 0); return; }
+    if (nav) { seite = nav.dataset.seite; offen = null; stdFrage = null; bauen = false; einstOffen = false; aboFilter = ''; zeichne(); scrollTo(0, 0); return; }
     const k = e.target.closest('[data-tun]');
     if (!k) return;
     const tun = k.dataset.tun;
@@ -1271,8 +1373,8 @@
     if (tun === 'fav' && f) setzeFav(f);
     else if (tun === 'alle') spieleAlle(k.dataset.was);
     else if (tun === 'neuDatum') { delete D.einstellungen.neuReihe; store.sichern('einstellungen'); zeichne(); }
-    else if (tun === 'zeigeListen') { offen = '*listen'; zeichne(); scrollTo(0, 0); }
-    else if (tun === 'oeffneListe') { offen = 'pl:' + k.dataset.id; zeichne(); scrollTo(0, 0); }
+    else if (tun === 'zeigeListen') { seite = 'listen'; offen = null; stdFrage = null; zeichne(); scrollTo(0, 0); }
+    else if (tun === 'oeffneListe') { seite = 'listen'; offen = 'pl:' + k.dataset.id; stdFrage = null; zeichne(); scrollTo(0, 0); }
     else if (tun === 'zeit' && f) {
       blatt.querySelector('.zeitmarke.gewaehlt')?.classList.remove('gewaehlt');
       k.classList.add('gewaehlt');
@@ -1285,7 +1387,20 @@
       melde(t('ausListe'), t('rueckgaengig'), () => { playlisten.wiederRein(id, weg); zeichne(); }, 'loeschen');
     }
     else if (tun === 'inListe') inGewaehlte(k.dataset.id);
-    else if (tun === 'plStandard') { playlisten.setzeStandard(k.dataset.id); zeichne(); }
+    else if (tun === 'smartNeu') {
+      const v = k.dataset.v, vor = SMART.find(x => x[0] === v);
+      const regel = vor ? Object.assign({ vorlage: v }, vor[2]) : { vorlage: 'eigen', quelle: 'alle', ungehoert: true, sortierung: 'neu', max: 20 };
+      const p = playlisten.neu(t(vor ? vor[1] : 'smartEigen'), regel);
+      seite = 'listen'; offen = 'pl:' + p.id; stdFrage = null; regelAuf = !vor; zeichne(); scrollTo(0, 0);
+    }
+    else if (tun === 'plStandardFrage') { stdFrage = k.dataset.id; optOffen = true; zeichne(); }
+    else if (tun === 'plStandardNein') { stdFrage = null; zeichne(); }
+    else if (tun === 'plStandard') {
+      // Nur nach der Rückfrage (plStandardFrage); ein verirrter Aufruf ohne Frage ändert nichts.
+      if (stdFrage !== k.dataset.id) return;
+      playlisten.setzeStandard(k.dataset.id); stdFrage = null; zeichne();
+      melde(t('standardGesetzt', { name: playlisten.standard()?.name || '' }));
+    }
     else if (tun === 'plGehoerte') {
       const id = k.dataset.id, weg = playlisten.raus(id, playlisten.finde(id).eintraege.map(x => x.key).filter(key => store.folge(key).gehoert));
       zeichne();
@@ -1293,7 +1408,7 @@
     }
     else if (tun === 'plLoeschen') {
       const weg = playlisten.loesche(k.dataset.id);
-      offen = '*listen'; zeichne(); scrollTo(0, 0);
+      seite = 'listen'; offen = null; zeichne(); scrollTo(0, 0);
       if (weg) melde(t('listeGeloescht', { name: weg.p.name }), t('rueckgaengig'), () => { playlisten.wiederher(weg); zeichne(); }, 'loeschen');
     }
     else if (tun === 'lzSetzen' && f) setzeLesezeichen(f);
@@ -1443,7 +1558,7 @@
   document.addEventListener('pointerdown', e => {
     const z = e.target.closest('.zeile[data-key]');
     if (!z || e.button > 0 || e.clientX < RAND || e.clientX > innerWidth - RAND) return;
-    const liste = z.closest('[data-liste^="pl:"]')?.dataset.liste.slice(3);
+    const lid = z.closest('[data-liste^="pl:"]')?.dataset.liste.slice(3), liste = lid && !playlisten.smart(lid) ? lid : undefined;
     const a = abo(z.dataset.feed), f = liste ? folgeZu(z.dataset.key) : a && folgenVon(a).find(x => x.key === z.dataset.key);
     if (!f) return;
     wisch = { z, a, f, liste, weg: !liste && archiviert(a, f), x: e.clientX, y: e.clientY, dx: 0, aktiv: false, id: e.pointerId };
@@ -1571,7 +1686,7 @@
     let item = g && D.abos.length > 1 && !aboFilter.trim() ? g.closest('[data-ziehbar]') : null;
     // Folgenzeilen: nur an der Fläche und am Titel anfassen, nicht an den Knöpfen.
     const z = e.target.closest('[data-liste] > .zeile');
-    if (z && z.parentElement.children.length > 1 && !e.target.closest('button:not(.mitte), input, select, a')) item = z;
+    if (z && z.hasAttribute('data-ziehbar') && z.parentElement.children.length > 1 && !e.target.closest('button:not(.mitte), input, select, a')) item = z;
     if (!item) return;
     haltAus();
     // Am Griff (≡) einer Playlist-Zeile geht das Schieben sofort los, ohne Halten.
@@ -1619,6 +1734,8 @@
   document.addEventListener('change', e => {
     const w = e.target.dataset.wahl;
     if (e.target.id === 'schieber') { const d = player.ton.duration; if (d && !cast_.aktiv()) player.ton.currentTime = e.target.value / 1000 * d; e.target.blur(); return; }
+    const rf = e.target.closest?.('.regelform');
+    if (rf) { playlisten.setzeRegel(rf.dataset.id, liesRegel(rf)); e.target.blur(); zeichne(); return; }
     if (!w) return;
     if (w === 'lzNotiz') {
       const el = e.target.closest('[data-lzkey]'), key = el.dataset.lzkey;
@@ -1656,7 +1773,7 @@
   });
 
   // Aufgeklappte „Weitere Wege“ bleiben offen, auch wenn die Seite neu gezeichnet wird.
-  document.addEventListener('toggle', e => { if (e.target.classList?.contains('mehr')) mehrOffen = e.target.open; }, true);
+  document.addEventListener('toggle', e => { const c = e.target.classList; if (c?.contains('optionen')) optOffen = e.target.open; else if (c?.contains('regel')) regelAuf = e.target.open; else if (c?.contains('mehr')) mehrOffen = e.target.open; }, true);
 
   document.addEventListener('submit', async e => {
     if (e.target.dataset.form === 'suche') {

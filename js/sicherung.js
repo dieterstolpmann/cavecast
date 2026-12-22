@@ -73,7 +73,8 @@
         delete k.text; delete k.html;
         eintraege.push({ key, kopie: k });
       }
-      aus.push({ id, name: text(p.name, 60) || 'Playlist', eintraege });
+      const regel = einfach(p.regel) ? playlisten.regelSauber(p.regel) : null;
+      aus.push(Object.assign({ id, name: text(p.name, 60) || 'Playlist', eintraege: regel ? [] : eintraege }, regel ? { regel } : {}));
     }
     return aus;
   }
