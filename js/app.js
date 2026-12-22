@@ -405,11 +405,11 @@
       <p class="hinweis">${esc(listenStand(p))}</p>${p.regel ? `<p class="hinweis regeltext">✦ ${esc(regelText(p.regel))}</p>` : ''}
       <div class="knoepfe"><button type="button" class="haupt" data-tun="alle" data-was="pl:${esc(p.id)}">${alleSicht('pl:' + p.id).zeichen} ${esc(alleSicht('pl:' + p.id).wort)}</button>
         ${gehoert && !p.regel ? `<button type="button" data-tun="plGehoerte" data-id="${esc(p.id)}">${esc(t('gehoerteRaus'))}</button>` : ''}</div>
-      ${p.regel ? `<details class="mehr regel"${regelAuf ? ' open' : ''}><summary>✦ ${esc(t('regelAendern'))}</summary>${regelForm(p)}</details>` : ''}
+      ${p.regel ? `<details class="mehr regel"${regelAuf ? ' open' : ''}><summary>✦ ${esc(t('regelAendern'))}</summary>${regelForm(p)}</details>${listenOptionen(p, std)}` : ''}
       <div data-liste="pl:${esc(p.id)}">${folgen.map(f => folgeZeile(aboOderKopie(f), f, true, p.regel ? { immerLaden: true } : { ziehbar: true, immerLaden: true, listeBearbeiten: folgen.length })).join('')}</div>
       ${p.regel ? `<p class="hinweis">${esc(t(folgen.length ? 'smartHinweis' : 'smartLeer'))}</p>`
         : folgen.length ? `<p class="hinweis wischtipp">${esc(t('wischTippListe'))}</p>` : `<p class="hinweis">${esc(t('listeLeer'))}</p>`}
-      ${listenOptionen(p, std)}`;
+      ${p.regel ? '' : listenOptionen(p, std)}`;
   }
   // Selten gebraucht, deshalb eingeklappt: Standard-Playlist ändern (mit Rückfrage) und Playlist löschen.
   function listenOptionen(p, std) {

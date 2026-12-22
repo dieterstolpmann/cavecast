@@ -15,11 +15,11 @@ https://dieterstolpmann.github.io/cavecast/
 - Herunterladen; bei Anbietern, die das im Browser nicht erlauben, über einen eigenen Vermittler (Cloudflare Workers, die App führt durch die Einrichtung)
 - Deutsch und Englisch, Daten nur auf dem Gerät
 
-Entwicklungsversion (0.11).
+Entwicklungsversion (0.11.1).
 
 ## English
 
-A simple podcast and videocast player as a web app: morning routine, per-podcast archive rules, OPML import, Google Cast, downloads (optionally through your own Cloudflare Worker), per-podcast cleanup rules, show notes, favorites, bookmarks, sleep timer, backup to a file, German and English, all data stays on your device. Development version (0.11).
+A simple podcast and videocast player as a web app: morning routine, per-podcast archive rules, OPML import, Google Cast, downloads (optionally through your own Cloudflare Worker), per-podcast cleanup rules, show notes, favorites, bookmarks, sleep timer, backup to a file, German and English, all data stays on your device. Development version (0.11.1).
 
 ## Lizenz / License
 
