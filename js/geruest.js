@@ -64,25 +64,15 @@
   }
 
   // ---------- Weitere Apps ----------
-  // Die Liste steht nur hier. Kommt eine App dazu, ziehen die anderen mit ihrem nächsten Update nach.
-  // Nur öffentliche Apps: Diese Datei liegt in öffentlichen Apps. Bilder: img/apps/<id>.png in der jeweiligen App.
+  // Kein App-Verzeichnis mehr in den Apps: Die Übersichtsseite führt alle Apps auf; neue Apps müssen nur dort eingetragen werden.
   var SEITE = 'https://dieterstolpmann.github.io/';
-  var FAMILIE = [
-    { id: 'cirrus', name: 'Cirrus', text: { de: 'Wetter im Browser', en: 'Weather in the browser' },
-      links: [[{ de: 'Öffnen und installieren', en: 'Open and install' }, SEITE + 'wetter-app/']] },
-    { id: 'nimbus', name: 'Nimbus', text: { de: 'Wetter als Android-App', en: 'Weather as an Android app' },
-      links: [[{ de: 'Herunterladen', en: 'Download' }, SEITE + 'nimbus-app/']] },
-    { id: 'caveplanner', name: 'CAVEplanner', text: { de: 'Haushalt, Einkauf, To-dos', en: 'Household, shopping, to-dos' },
-      links: [[{ de: 'Öffnen', en: 'Open' }, SEITE + 'caveplanner/'], [{ de: 'Selbst einrichten', en: 'Set up your own' }, SEITE + 'caveplanner/?einrichten=an']] },
-    { id: 'cavecast', name: 'CAVEcast', text: { de: 'Podcasts und Videocasts', en: 'Podcasts and videocasts' },
-      links: [[{ de: 'Öffnen und installieren', en: 'Open and install' }, SEITE + 'cavecast/']] }
-  ];
-  var ALLE = { id: 'alle', name: { de: 'Alle Apps', en: 'All apps' }, text: { de: 'Übersichtsseite', en: 'Overview page' },
-    links: [[{ de: 'Ansehen', en: 'View' }, SEITE]] };
-  // Liste ohne die eigene App, Texte in der gewünschten Sprache.
+  var ALLE = { id: 'alle', name: { de: 'Alle Apps', en: 'All apps' },
+    text: { de: 'Alle Apps der CAVE-Familie auf einer Seite', en: 'All apps of the CAVE family on one page' },
+    links: [[{ de: 'Öffnen', en: 'Open' }, SEITE]] };
+  // Texte in der gewünschten Sprache.
   function weitere(sprache) {
     var s = function (x) { return typeof x === 'string' ? x : x[sprache] || x.de; };
-    return FAMILIE.filter(function (f) { return f.id !== app; }).concat([ALLE]).map(function (f) {
+    return [ALLE].map(function (f) {
       return { id: f.id, name: s(f.name), text: s(f.text),
         links: f.links.map(function (l) { return [s(l[0]), l[1]]; }) };
     });
