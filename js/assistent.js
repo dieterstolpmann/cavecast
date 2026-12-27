@@ -146,6 +146,9 @@
     if (tun === 'pruefen') {
       const eingabe = d.querySelector('#cfAdresse').value.trim();
       if (!eingabe) return;
+      // Auch der Geräte-Link darf hier hinein (die Android-App kann ihn nicht durch Antippen öffnen).
+      const geraet = /#geraet=[A-Za-z0-9+/=]+/.exec(eingabe);
+      if (geraet) { ende(false); location.hash = geraet[0]; return; }
       let v = liesEinladung(eingabe);
       if (!v) {
         const adresse = (/^https?:\/\//i.test(eingabe) ? eingabe : 'https://' + eingabe).split(/[?#]/)[0].replace(/\/+$/, '');
@@ -185,7 +188,7 @@
       });
     },
     einladungslink: () => einst().vermittler &&
-      `${location.origin}${location.pathname}#einladung=${btoa(JSON.stringify([einst().vermittler.adresse, einst().vermittler.schluessel]))}`,
+      `${MARKE.adresse}#einladung=${btoa(JSON.stringify([einst().vermittler.adresse, einst().vermittler.schluessel]))}`,
     // Wurde die App über einen Einladungslink geöffnet?
     async nimmEinladung() {
       const v = liesEinladung(location.hash);

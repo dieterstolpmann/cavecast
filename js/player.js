@@ -195,6 +195,16 @@
   }
   window.addEventListener('pagehide', merkeStelle);
 
+  // Nach dem Casten liegt hier noch der Stand von davor. Sonst liefe das Handy dort weiter und überschriebe die
+  // neuere Stelle vom Lautsprecher. Deshalb die laufende Folge angehalten an der gemerkten Stelle neu laden.
+  let amLautsprecher = false;
+  window.addEventListener('player', () => {
+    const an = !!window.cast_?.aktiv();
+    if (an === amLautsprecher) return;
+    amLautsprecher = an;
+    if (!an && aktuell()) lade(nr, false);
+  });
+
   if ('mediaSession' in navigator) {
     const aktionen = {
       play: () => player.umschalten(), pause: () => player.umschalten(),

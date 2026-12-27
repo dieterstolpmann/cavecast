@@ -4,5 +4,7 @@ window.MARKE = {
   name: 'CAVEcast',
   claim: 'Custom Audio & Video Experience',
   logo: 'img/icon-192.png',
-  version: '0.11.3'
+  version: '0.11.4',
+  // Adresse für kopierte Links. In der Android-App wäre die eigene Adresse „localhost“ und für andere Geräte nutzlos.
+  adresse: window.Capacitor ? 'https://dieterstolpmann.github.io/cavecast/' : location.origin + location.pathname
 };

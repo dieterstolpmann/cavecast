@@ -53,3 +53,13 @@ SOFTWARE.
 Google Cast Sender SDK
 Wird zur Laufzeit von Google (www.gstatic.com) geladen und liegt nicht in diesem Repository.
 Loaded from Google (www.gstatic.com) at run time; not part of this repository.
+
+------------------------------------------------------------------------
+
+Nur in der Android-App / Android app only:
+
+Capacitor (https://github.com/ionic-team/capacitor), MIT License, Copyright (c) 2017-present Drifty Co.
+AndroidX (https://developer.android.com/jetpack/androidx), Apache License 2.0, Copyright The Android Open Source Project.
+Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+Google Cast SDK und Google Play services: Copyright Google LLC, Nutzung nach den Bedingungen von Google /
+used under Google's terms (https://developers.google.com/cast/docs/terms).

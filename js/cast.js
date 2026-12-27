@@ -5,6 +5,8 @@
   const sitzung = () => kontext?.getCurrentSession() || null;
   const medium = () => sitzung()?.getMediaSession() || null;
   const melde = () => window.dispatchEvent(new Event('player'));
+  // Eigenes Ereignis, damit nicht bei jedem Lautstärkeschritt die ganze Seite neu aufgebaut wird.
+  const meldeLaut = () => window.dispatchEvent(new CustomEvent('cast-laut'));
 
   // Alles vor der laufenden Folge gilt als gehört (auch wenn das Handy zwischendurch schlief).
   function abgleich() {
@@ -57,6 +59,15 @@
     },
     laeuft: () => !!fern && fern.isConnected && !fern.isPaused,
     spiele,
+    // Lautstärke am Lautsprecher, 0 bis 1 (null = nicht verbunden).
+    laut: () => sitzung() && fern ? fern.volumeLevel : null,
+    setzeLaut(v) {
+      if (!sitzung() || !fern) return;
+      if (fern.isMuted && v > 0) steuerung.muteOrUnmute();
+      fern.volumeLevel = Math.min(1, Math.max(0, v));
+      steuerung.setVolumeLevel();
+      meldeLaut();
+    },
     umschalten: () => steuerung.playOrPause(),
     stelle: () => fern?.currentTime || 0,
     springeZu(s) { fern.currentTime = Math.max(0, s); steuerung.seek(); },
@@ -75,6 +86,8 @@
     fern = new cast.framework.RemotePlayer();
     steuerung = new cast.framework.RemotePlayerController(fern);
     steuerung.addEventListener(cast.framework.RemotePlayerEventType.IS_PAUSED_CHANGED, melde);
+    steuerung.addEventListener(cast.framework.RemotePlayerEventType.VOLUME_LEVEL_CHANGED, meldeLaut);
+    steuerung.addEventListener(cast.framework.RemotePlayerEventType.IS_MUTED_CHANGED, meldeLaut);
     let gesichert = 0;
     steuerung.addEventListener(cast.framework.RemotePlayerEventType.CURRENT_TIME_CHANGED, () => {
       const f = player.aktuell();

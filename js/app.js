@@ -817,9 +817,13 @@
     $('abgleichbalken').textContent = fehler ? t('abgleichStoert', { grund: t('syncFehler_' + fehler) }) : '';
   }
 
+  // In der Android-App lässt sich der aufgehobene Link nicht antippen, deshalb ein Feld zum Einfügen.
+  const apkLinkFeld = () => `<p><input type="url" id="apkLink" placeholder="${esc(t('apkLinkPlatz'))}" aria-label="${esc(t('apkLinkPlatz'))}"></p>
+    <p><button type="button" data-tun="apkLinkHolen">${esc(t('apkLinkHolen'))}</button></p>`;
+
   function seiteHeute() {
     if (bauen) return seiteRoutine();
-    if (!D.abos.length) return `<div class="karte"><p>${esc(t('willkommen'))}</p>${abgleich.an() ? '' : `<p class="hinweis" id="schonBenutzt">${esc(t('schonBenutzt'))}</p>`}${importKnoepfe()}</div>`;
+    if (!D.abos.length) return `<div class="karte"><p>${esc(t('willkommen'))}</p>${abgleich.an() ? '' : `<p class="hinweis" id="schonBenutzt">${esc(t('schonBenutzt'))}</p>`}${abgleich.an() || !window.Capacitor ? '' : apkLinkFeld()}${importKnoepfe()}</div>`;
     const liste = neuHeute();
     return `${nurHierKarte()}${weiterKarte()}${routineKarte()}
       <h2 class="mitknopf"><span>${esc(t('neu'))} (${liste.length})${laedt ? ' · ' + esc(t('laedt')) : ''}</span>
@@ -1190,6 +1194,8 @@
       <div class="steuer"><button type="button" class="rund" data-tun="vor1" aria-label="${esc(t('vorigeFolge'))}">⏮</button><button type="button" class="rund" data-tun="springZ" aria-label="${esc(t('sekundenZurueck', { n: D.einstellungen.sprungZ }))}">−${D.einstellungen.sprungZ}</button>
         <button type="button" id="spielKnopf" class="rund haupt" data-tun="um">${laeuft() ? '⏸' : '▶'}</button>
         <button type="button" class="rund" data-tun="springV" aria-label="${esc(t('sekundenVor', { n: D.einstellungen.sprungV }))}">+${D.einstellungen.sprungV}</button><button type="button" class="rund" data-tun="nach1" aria-label="${esc(t('naechsteFolge'))}">⏭</button></div>
+      <div class="karte lautzeile" id="lautZeile" hidden><p class="hinweis">${esc(t('lautTitel'))}: <span id="lautWert"></span></p>
+        <div><button type="button" class="rund" data-tun="leiser" aria-label="${esc(t('lautLeiser'))}">−</button><input id="lautRegler" type="range" min="0" max="100" value="0" aria-label="${esc(t('lautTitel'))}"><button type="button" class="rund" data-tun="lauter" aria-label="${esc(t('lautLauter'))}">+</button></div></div>
       <div class="werkzeuge" data-feed="${esc(f.feed)}" data-key="${esc(f.key)}">
         <button type="button" id="favKnopf" data-tun="fav" class="${z.fav ? 'da' : ''}" aria-pressed="${!!z.fav}">${z.fav ? '★' : '☆'} ${esc(t('favorit'))}</button>
         <button type="button" data-tun="lzSetzen">🔖 ${esc(t('lzSetzen'))}</button>
@@ -1211,6 +1217,7 @@
       $('bildplatz').append(player.bild);
     }
     zeichneZeit();
+    zeichneLaut();
     zeigeNotizen(f);
   }
 
@@ -1228,6 +1235,44 @@
     if (!$('lzListe').contains(document.activeElement)) $('lzListe').innerHTML = lzZeilen(f.key);
     if (document.activeElement !== $('schlafWahl')) { const w = schlafWert(); if ([...$('schlafWahl').options].some(o => o.value === w)) $('schlafWahl').value = w; else $('schlafWahl').value = 'aus'; }
     schlafAnzeige();
+    zeichneLaut();
+  }
+
+  // Lautstärke am Lautsprecher: eigener Regler, weil der von Android beim Casten oft fehlt oder anders aussieht.
+  let lautBis = 0, lautGesendet = 0;   // kurz nach dem Ziehen keine Rückmeldung übernehmen, sonst springt der Regler
+  function zeigeLautWert(prozent, mitRegler) {
+    for (const id of ['lautRegler', 'lautFensterRegler']) if (mitRegler && $(id)) $(id).value = prozent;
+    for (const id of ['lautWert', 'lautFensterWert']) if ($(id)) $(id).textContent = `${prozent} %`;
+  }
+  function zeichneLaut() {
+    const v = cast_.aktiv() ? cast_.laut() : null;
+    if ($('lautZeile')) $('lautZeile').hidden = v === null;
+    if (v === null) return $('lautFenster')?.remove();
+    if (Date.now() >= lautBis) zeigeLautWert(Math.round(v * 100), true);
+  }
+
+  // Beim Druck auf die Lautstärketasten (nur App): eigener Regler am rechten Rand, denn Android zeigt für den Lautsprecher keinen.
+  let lautFensterZeit;
+  function lautFensterWeg() {
+    clearTimeout(lautFensterZeit);
+    lautFensterZeit = setTimeout(() => $('lautFenster')?.remove(), 3000);
+  }
+  function zeigeLautFenster() {
+    if (!cast_.aktiv()) return;
+    let fenster = $('lautFenster');
+    // Er muss im gerade offenen Fenster liegen, sonst wäre er dahinter und nicht bedienbar.
+    const ort = blatt.open ? blatt : $('assistent').open ? $('assistent') : document.body;
+    if (fenster && fenster.parentNode !== ort) { fenster.remove(); fenster = null; }
+    if (!fenster) {
+      fenster = document.createElement('div');
+      fenster.id = 'lautFenster';
+      fenster.popover = 'manual';
+      fenster.innerHTML = `<span id="lautFensterWert"></span><input id="lautFensterRegler" type="range" min="0" max="100" aria-label="${esc(t('lautTitel'))}"><span id="lautFensterName">🔊 ${esc(cast_.geraet())}</span>`;
+      ort.append(fenster);
+      fenster.showPopover();
+    }
+    zeigeLautWert(Math.round(cast_.laut() * 100), true);
+    lautFensterWeg();
   }
 
   function zeichneZeit() {
@@ -1241,6 +1286,13 @@
 
   // Antippen des Cast-Symbols: Geräteauswahl, und wenn das nicht geht, erklären warum.
   async function verbinde() {
+    // In der App fragt die Geräteauswahl nicht nach dem Trennen (im Browser macht das Chrome selbst).
+    if (cast_.aktiv() && cast_.trenne) {
+      blattArt = 'cast'; blatt.classList.remove('voll');
+      fuelleBlatt(`<h3>${esc(t('cast_verbunden', { name: cast_.geraet() }))}</h3>
+        <div class="knoepfe"><button type="button" data-tun="castEnde">${esc(t('castBeenden'))}</button><button type="button" data-tun="schliessen">${esc(t('schliessen'))}</button></div>`);
+      return oeffneBlatt();
+    }
     const grund = await cast_.oeffne();
     if (!grund) {
       if (cast_.aktiv() && !player.aktuell()) melde(t('castVerbunden', { name: cast_.geraet() }));
@@ -1301,13 +1353,18 @@
 
   // ---- Sicherung als Datei ----
   let sicherungWartet = null;
-  function speichereSicherung() {
+  async function speichereSicherung() {
     const name = `CAVEcast-Sicherung-${new Date().toLocaleDateString('sv-SE')}.json`;
-    const datei = new Blob([JSON.stringify(sicherung.erzeuge(), null, 1)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(datei); a.download = name;
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+    const inhalt = JSON.stringify(sicherung.erzeuge(), null, 1);
+    if (window.apk) {
+      // Die Android-App kann nichts „herunterladen“: Android fragt, wohin die Datei soll. Gemeldet wird nur, wenn sie da ist.
+      if (!await window.apk.speichere(name, inhalt)) return;
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([inhalt], { type: 'application/json' })); a.download = name;
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+    }
     D.einstellungen.letzteSicherung = Date.now();
     store.sichern('einstellungen');
     zeichne();
@@ -1506,6 +1563,12 @@
     }
     else if (tun === 'opml') $('opml').click();
     else if (tun === 'um') player.umschalten();
+    else if (tun === 'leiser' || tun === 'lauter') { lautBis = 0; cast_.setzeLaut(cast_.laut() + (tun === 'lauter' ? 0.05 : -0.05)); }
+    else if (tun === 'apkLinkHolen') {
+      const link = /#(geraet|einladung)=[A-Za-z0-9+/=]+/.exec($('apkLink').value);
+      if (link) location.hash = link[0]; else melde(t('apkLinkFalsch'));
+    }
+    else if (tun === 'castEnde') { cast_.trenne(); blatt.close(); }
     else if (tun === 'springZ') player.springe(-D.einstellungen.sprungZ);
     else if (tun === 'springV') player.springe(D.einstellungen.sprungV);
     else if (tun === 'vor1') player.zurueck();
@@ -1738,6 +1801,7 @@
 
   document.addEventListener('change', e => {
     const w = e.target.dataset.wahl;
+    if (e.target.id === 'lautRegler' || e.target.id === 'lautFensterRegler') { lautBis = 0; cast_.setzeLaut(e.target.value / 100); zeichneLaut(); e.target.blur(); return; }
     if (e.target.id === 'schieber') { const d = player.ton.duration; if (d && !cast_.aktiv()) player.ton.currentTime = e.target.value / 1000 * d; e.target.blur(); return; }
     const rf = e.target.closest?.('.regelform');
     if (rf) { playlisten.setzeRegel(rf.dataset.id, liesRegel(rf)); e.target.blur(); zeichne(); return; }
@@ -1815,6 +1879,13 @@
   });
 
   document.addEventListener('input', e => { if (e.target.id === 'aboFilter') { aboFilter = e.target.value; filtereAbos(); } });
+  document.addEventListener('input', e => {
+    if (e.target.id !== 'lautRegler' && e.target.id !== 'lautFensterRegler') return;
+    lautBis = Date.now() + 800;
+    zeigeLautWert(e.target.value, false);
+    if (e.target.id === 'lautFensterRegler') lautFensterWeg();
+    if (Date.now() - lautGesendet > 150) { lautGesendet = Date.now(); cast_.setzeLaut(e.target.value / 100); }
+  });
   $('castknopf').addEventListener('click', verbinde);
   // „Nach oben“: erscheint, wenn man weiter unten ein Stück zurückscrollt, und verschwindet beim Weiterlesen.
   let scrollStand = 0;
@@ -1832,6 +1903,10 @@
   addEventListener('player', () => { zeichne(); });
   addEventListener('downloads', () => { zeichne(); });
   addEventListener('zeit', zeichneZeit);
+  addEventListener('cast-laut', e => {
+    if (e.detail?.taste) { lautBis = 0; zeigeLautFenster(); }
+    zeichneLaut();
+  });
   addEventListener('zeit', zeichneBalken);
   addEventListener('abspiel-fehler', () => melde(t('abspielFehler')));
   addEventListener('speicher-voll', () => melde(t('speicherVoll')));

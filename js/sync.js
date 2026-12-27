@@ -221,7 +221,7 @@
   }
 
   // Koppel-Link für das eigene zweite Gerät: …#geraet=<Adresse, Vermittler-Schlüssel, Profil-Schlüssel>
-  const link = () => an() ? `${location.origin}${location.pathname}#geraet=${btoa(JSON.stringify([D.einstellungen.vermittler.adresse, D.einstellungen.vermittler.schluessel, profil()]))}` : '';
+  const link = () => an() ? `${MARKE.adresse}#geraet=${btoa(JSON.stringify([D.einstellungen.vermittler.adresse, D.einstellungen.vermittler.schluessel, profil()]))}` : '';
   function liesLink(text) {
     const m = /#geraet=([A-Za-z0-9+/=]+)/.exec(text);
     if (!m) return null;
