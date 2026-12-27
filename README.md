@@ -17,13 +17,13 @@ https://dieterstolpmann.github.io/cavecast/
 
 ## Android-App
 
-[CAVEcast.apk herunterladen](https://github.com/dieterstolpmann/cavecast/releases/latest/download/CAVEcast.apk) (ab Android 8). Eigener Speicher, unabhängig vom Browser; Cast mit eigenem Lautstärkeregler; Wiedergabe auch bei ausgeschaltetem Bildschirm. Daten aus der Web-App kommen über den Geräte-Abgleich: aufgehobenen Link auf der Startseite der App einfügen. Neue Versionen meldet die App selbst (höchstens eine Abfrage am Tag bei GitHub); installiert werden sie wie beim ersten Mal, die Daten bleiben erhalten.
+[CAVEcast.apk herunterladen](https://github.com/dieterstolpmann/cavecast/releases/latest/download/CAVEcast.apk) (ab Android 8). Eigener Speicher, unabhängig vom Browser; Cast mit eigenem Lautstärkeregler; Wiedergabe auch bei ausgeschaltetem Bildschirm. Die App zeigt die Web-App, Neues kommt also ohne neue APK an; beim ersten Start braucht sie Internet, danach startet sie auch ohne Netz. Daten aus der Web-App kommen über den Geräte-Abgleich: aufgehobenen Link auf der Startseite der App einfügen. Neue Versionen meldet die App selbst (höchstens eine Abfrage am Tag bei GitHub); installiert werden sie wie beim ersten Mal, die Daten bleiben erhalten.
 
-Entwicklungsversion (0.11.6).
+Entwicklungsversion (0.11.7).
 
 ## English
 
-A simple podcast and videocast player as a web app: morning routine, per-podcast archive rules, OPML import, Google Cast, downloads (optionally through your own Cloudflare Worker), per-podcast cleanup rules, show notes, favorites, bookmarks, sleep timer, backup to a file, German and English, all data stays on your device. An Android app (APK) is available under Releases. Development version (0.11.6).
+A simple podcast and videocast player as a web app: morning routine, per-podcast archive rules, OPML import, Google Cast, downloads (optionally through your own Cloudflare Worker), per-podcast cleanup rules, show notes, favorites, bookmarks, sleep timer, backup to a file, German and English, all data stays on your device. An Android app (APK) is available under Releases. Development version (0.11.7).
 
 ## Lizenz / License
 

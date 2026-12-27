@@ -1012,7 +1012,8 @@
   }
 
   // ---- Android-App: gibt es eine neuere Version? ----
-  // Die APK trägt dieselbe Nummer wie die Web-App (MARKE.version). Die neueste steht im GitHub-Release „android-<Nummer>“.
+  // Die App zeigt diese Webseite, Neues an der Web-App kommt also von selbst. Verglichen wird nur die Nummer der App
+  // (MARKE.huelle) mit dem neuesten GitHub-Release „android-<Nummer>“.
   // Gefragt wird nur in der Android-App, höchstens einmal am Tag oder auf Knopfdruck. Der Stand gilt nur für dieses Gerät.
   const APK = !!window.Capacitor;
   const APK_LINK = 'https://github.com/dieterstolpmann/cavecast/releases/latest/download/CAVEcast.apk';
@@ -1025,7 +1026,7 @@
     for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
     return false;
   }
-  const updateDa = () => { const n = updateLies().neu; return APK && n && neuer(n, MARKE.version) ? n : ''; };
+  const updateDa = () => { const n = updateLies().neu; return APK && MARKE.huelle && n && neuer(n, MARKE.huelle) ? n : ''; };
   async function sucheUpdate(vonHand) {
     if (!APK || (!vonHand && Date.now() - (updateLies().geprueft || 0) < EIN_TAG)) return;
     let ok = false;
@@ -1048,7 +1049,7 @@
     if (!APK) return '';
     const n = updateDa();
     return `<div class="karte"><strong>${esc(t('updateTitel'))}</strong>
-        <p class="hinweis" id="updateStand">${esc(n ? t('updateDa', { neu: n }) + ' ' + t('updateWie') : t('updateStand', { version: MARKE.version }))}</p>
+        <p class="hinweis" id="updateStand">${esc(n ? t('updateDa', { neu: n }) + ' ' + t('updateWie') : t('updateStand', { version: MARKE.huelle }))}</p>
         <div class="knoepfe">${n ? `<button type="button" class="haupt" data-tun="updateLaden">${esc(t('updateHolen'))}</button>` : ''}<button type="button" data-tun="updateSuchen">${esc(t('updateSuchen'))}</button></div></div>`;
   }
 

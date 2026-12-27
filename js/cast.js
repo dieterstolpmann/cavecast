@@ -1,6 +1,7 @@
 // Google Cast mit dem Standard-Empfänger. Die ganze Reihe wird auf einmal übergeben,
 // damit der Lautsprecher ohne die App weiterspielt.
 (function () {
+  if (window.Capacitor?.Plugins?.CaveCast) return; // In der Android-App gilt js/cast_apk.js.
   let kontext = null, fern = null, steuerung = null, bibliothek = '';
   const sitzung = () => kontext?.getCurrentSession() || null;
   const medium = () => sitzung()?.getMediaSession() || null;
