@@ -12,7 +12,7 @@
   const texte = SPRACHEN[store.daten.einstellungen.sprache] || SPRACHEN.de;
   el.querySelectorAll('[data-text]').forEach(x => { x.textContent = texte[x.dataset.text]; });
   document.getElementById('splashTitel').textContent = MARKE.name;
-  document.getElementById('splashVersion').textContent = 'v' + MARKE.version;
+  document.getElementById('splashVersion').textContent = 'v' + MARKE.version + ' · ' + MARKE.art;
 
   let uhr, weg = false;
   const halten = () => clearTimeout(uhr);

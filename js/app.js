@@ -1109,7 +1109,7 @@
     $('castknopf').setAttribute('aria-label', t('castTitel'));
     $('hoch').setAttribute('aria-label', t('nachOben'));
     // Name und Version wie auf dem Startbild. Im Menü schaltet siebenmal Antippen den Testmodus ein.
-    $('appfuss').textContent = `${t('splashFuss')} · v${MARKE.version}`;
+    $('appfuss').textContent = `${t('splashFuss')} · v${MARKE.version} · ${MARKE.art}`;
     if (seite === 'einstellungen') $('appfuss').dataset.tun = 'version'; else delete $('appfuss').dataset.tun;
     // Nicht neu zeichnen, während jemand tippt oder wählt.
     const fokus = document.activeElement;
