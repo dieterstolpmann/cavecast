@@ -45,6 +45,7 @@ header h1 { font-size: 22px; margin: 0; flex: 1; font-weight: 800; letter-spacin
 .hilfe li { margin-bottom: 8px; }
 
 #testbalken { background: #ffd34d; color: #1b1b1b; margin: 0 -12px; padding: 6px 12px; font-weight: 600; text-align: center; }
+#abgleichbalken:not([hidden]) { display: block; width: calc(100% + 24px); margin: 0 -12px; padding: 8px 12px; border: 0; border-radius: 0; background: #ffd34d; color: #1b1b1b; font-weight: 600; text-align: center; }
 
 .routine { width: 100%; text-align: left; padding: 14px 16px; border-radius: 16px; box-shadow: var(--glow-primary); }
 .routine strong { display: block; font-size: 17px; font-weight: 800; letter-spacing: -.02em; }

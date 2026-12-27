@@ -806,11 +806,22 @@
       <button type="button" class="rund haupt" aria-label="${esc(t('weiterhoeren'))}">▶</button></div>`;
   }
 
+  // Ohne Abgleich liegt alles nur auf diesem Gerät: daran erinnern, bis er an ist oder die Erinnerung abgestellt wird.
+  const nurHierKarte = () => abgleich.an() || store.lokal('ohneErinnerung', false) ? '' : `<div class="karte" id="nurHier"><p class="hinweis">${esc(t('nurHier'))}</p>
+    <div class="knoepfe"><button type="button" class="haupt" data-tun="zumAbgleich">${esc(t('nurHierEin'))}</button><button type="button" data-tun="erinnerungAus">${esc(t('nurHierAus'))}</button></div></div>`;
+
+  // Geprüft wird beim Start und bei jedem Abgleich danach. Ohne Netz bleibt die App still.
+  function zeigeAbgleichBalken() {
+    const fehler = abgleich.an() && navigator.onLine ? abgleich.stoerung() : '';
+    $('abgleichbalken').hidden = !fehler;
+    $('abgleichbalken').textContent = fehler ? t('abgleichStoert', { grund: t('syncFehler_' + fehler) }) : '';
+  }
+
   function seiteHeute() {
     if (bauen) return seiteRoutine();
-    if (!D.abos.length) return `<div class="karte"><p>${esc(t('willkommen'))}</p>${importKnoepfe()}</div>`;
+    if (!D.abos.length) return `<div class="karte"><p>${esc(t('willkommen'))}</p>${abgleich.an() ? '' : `<p class="hinweis" id="schonBenutzt">${esc(t('schonBenutzt'))}</p>`}${importKnoepfe()}</div>`;
     const liste = neuHeute();
-    return `${weiterKarte()}${routineKarte()}
+    return `${nurHierKarte()}${weiterKarte()}${routineKarte()}
       <h2 class="mitknopf"><span>${esc(t('neu'))} (${liste.length})${laedt ? ' · ' + esc(t('laedt')) : ''}</span>
         <span class="kopfknoepfe">${D.einstellungen.neuReihe?.length ? `<button type="button" class="sortknopf" data-tun="neuDatum">↺ ${esc(t('nachDatum'))}</button>` : ''}${liste.length ? alleKnopf('heute') : ''}</span></h2>
       <div data-liste="heute">${liste.map(f => folgeZeile(abo(f.feed), f, true, { ziehbar: true })).join('')}</div>
@@ -941,7 +952,7 @@
   // Abgleich zwischen den eigenen Geräten: aus, an (mit Stand) oder noch ohne Vermittler.
   function abgleichKarte() {
     const e = D.einstellungen, s = abgleich.stand();
-    const kopf = `<div class="karte" id="syncKarte"><strong>${esc(t('syncTitel'))}</strong><p class="hinweis">${esc(t('syncText'))}</p>`;
+    const kopf = `<div class="karte" id="syncKarte"><strong>${esc(t('syncTitel'))}</strong><p class="hinweis">${esc(t('syncText'))}</p><p class="hinweis">${esc(t('syncNurLetzter'))}</p>`;
     if (!e.vermittler) return `${kopf}<p class="hinweis">${esc(t('syncOhne'))}</p></div>`;
     if (!abgleich.an()) return `${kopf}<p class="hinweis">${esc(t('syncZweites'))}</p>
       <div class="knoepfe"><button type="button" class="haupt" data-tun="syncEin">${esc(t('syncEinschalten'))}</button></div></div>`;
@@ -951,15 +962,6 @@
       ${s.fehler === 'alt' || s.fehler === 'speicher' ? `<button type="button" data-tun="syncAnleitung">${esc(t('syncEinrichten'))}</button>` : ''}
       <button type="button" data-tun="syncAus">${esc(t('syncAusschalten'))}</button></div></div>`;
   }
-  async function schalteAbgleichEin() {
-    melde(t('laedt'));
-    const fehler = await abgleich.einschalten();
-    zeichne();
-    if (!fehler) melde(t('syncAn'));
-    else if (fehler === 'alt' || fehler === 'speicher') assistent.erweitern(fehler, () => zeichne());
-    else melde(t('syncFehler_' + fehler));
-  }
-
   function seiteEinstellungen() {
     const e = D.einstellungen;
     const wahl = (name, werte, ist, text) => `<select data-wahl="${name}">${werte.map(w => `<option value="${w}"${w == ist ? ' selected' : ''}>${esc(text(w))}</option>`).join('')}</select>`;
@@ -1097,6 +1099,7 @@
     $('testbalken').hidden = !store.test;
     $('testbalken').textContent = t('test');
     $('nav').innerHTML = LEISTE.map(([s, wort, bild]) => `<button type="button" data-seite="${s}"${s === seite ? ' aria-current="page"' : ''}>${bild}<span>${esc(t(wort))}</span></button>`).join('');
+    zeigeAbgleichBalken();
     zeichneLeiste();
     $('castknopf').classList.toggle('an', cast_.aktiv());
     $('castknopf').setAttribute('aria-label', t('castTitel'));
@@ -1446,7 +1449,9 @@
     else if (tun === 'entfernen' && f) downloads.loesche(f.key);
     else if (tun === 'cloudflare') assistent.zeige(() => zeichne());
     else if (tun === 'trennen') { abgleich.ausschalten(); delete D.einstellungen.vermittler; store.sichern('einstellungen'); zeichne(); }
-    else if (tun === 'syncEin') schalteAbgleichEin();
+    else if (tun === 'syncEin') assistent.schalteEin(() => zeichne());
+    else if (tun === 'zumAbgleich') { seite = 'einstellungen'; offen = null; bauen = false; einstOffen = false; zeichne(); $('syncKarte')?.scrollIntoView({ block: 'center' }); if (!D.einstellungen.vermittler) assistent.einrichten(() => zeichne()); }
+    else if (tun === 'erinnerungAus') { store.lokalSichern('ohneErinnerung', true); zeichne(); }
     else if (tun === 'syncAus') { abgleich.ausschalten(); zeichne(); melde(t('syncAusMeldung')); }
     else if (tun === 'syncJetzt') abgleich.abgleiche().then(ok => { zeichne(); melde(ok ? t('syncOk') : t('syncFehler_' + abgleich.stand().fehler)); });
     else if (tun === 'syncLink') navigator.clipboard.writeText(abgleich.link()).then(() => melde(t('syncLinkOk')), () => melde(t('cfKopierFehler')));
@@ -1845,10 +1850,13 @@
   aktualisiere(false);
   downloads.bereit.then(zeichne);
   assistent.nimmEinladung().then(ok => { if (ok) { melde(t('cfOk')); aktualisiere(true); } });
+  // Ein Link, der in der schon offenen App ankommt, ändert nur den Teil hinter „#“: neu laden, damit er gelesen wird.
+  addEventListener('hashchange', () => { if (/^#(geraet|einladung)=/.test(location.hash)) location.reload(); });
   // Geräte-Abgleich: beim Start holen, danach bei Änderungen (js/sync.js).
   window.abgleichBlockiert = () => !!(zieh || wisch);
   addEventListener('abgeglichen', () => { player.uebernimmStelle(); player.neuTempo(); zeichne(); aktualisiere(false); });
-  addEventListener('abgleich-stand', () => { if (seite === 'einstellungen') zeichne(); });
+  addEventListener('abgleich-stand', () => { zeigeAbgleichBalken(); if (seite === 'einstellungen') zeichne(); });
+  addEventListener('offline', zeigeAbgleichBalken);
   if (location.hash.startsWith('#geraet=')) abgleich.nimmKopplung().then(r => { zeichne(); if (r) melde(t(r === 'ok' ? 'syncGekoppelt' : 'syncFehler_' + r)); });
   else abgleich.abgleiche();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

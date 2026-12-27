@@ -80,6 +80,20 @@
     ladeCode().catch(() => {});
   }
 
+  // Vor dem Einschalten fragen: neu einschalten legt immer ein neues, leeres Fach an.
+  function frageAbgleich() {
+    d.innerHTML = `<h3>${t('syncFrageTitel')}</h3><p>${t('syncFrage')}</p><p id="cfStatus" class="hinweis" role="status"></p>
+      <div class="knoepfe"><button type="button" class="haupt" data-cf="neuEin">${t('syncNeuEin')}</button><button type="button" data-cf="nein">${t('syncAbbrechen')}</button></div>`;
+  }
+
+  // Direkt danach an den Link erinnern: ohne ihn ist nach einem Datenverlust das Fach nicht mehr erreichbar.
+  function linkAufheben() {
+    const fehler = abgleich.stand().fehler;
+    d.innerHTML = `<h3>${t('syncAufhebenTitel')}</h3><p>${t('syncAufheben')}</p><p class="hinweis">${t('syncWerHat')}</p>
+      <p id="cfStatus" class="hinweis" role="status">${fehler ? t('syncFehler_' + fehler) : ''}</p>
+      <div class="knoepfe"><button type="button" class="haupt" data-cf="linkKopieren">${t('syncLinkKopieren')}</button><button type="button" data-cf="nein">${t('syncFertig')}</button></div>`;
+  }
+
   d.addEventListener('click', async e => {
     const tun = e.target.closest('[data-cf]')?.dataset.cf;
     if (!tun) return;
@@ -98,10 +112,36 @@
       catch { status().textContent = t('cfKopierFehler'); }
     }
     if (tun === 'abgleichAn') {
+      const warAn = abgleich.an();
+      status().textContent = t('laedt');
+      let fehler;
+      if (warAn) { await abgleich.abgleiche(); fehler = abgleich.stand().fehler; }
+      else fehler = await abgleich.einschalten();
+      if (fehler && (warAn || !abgleich.an())) status().textContent = t('syncFehler_' + fehler);
+      else if (warAn) { status().textContent = '✅ ' + t('syncAn'); setTimeout(() => ende(true), 900); }
+      else { weiter?.(); weiter = null; linkAufheben(); }
+    }
+    if (tun === 'neuEin') {
+      const dann = weiter, knoepfe = [...d.querySelectorAll('button')];
+      knoepfe.forEach(b => { b.disabled = true; });
       status().textContent = t('laedt');
       const fehler = await abgleich.einschalten();
-      if (fehler) status().textContent = t('syncFehler_' + fehler);
-      else { status().textContent = '✅ ' + t('syncAn'); setTimeout(() => ende(true), 900); }
+      dann?.();
+      if (abgleich.an()) {
+        weiter = null;
+        linkAufheben();
+        (window.oeffneDialog || (x => x.showModal()))(d);
+      } else if (fehler === 'alt' || fehler === 'speicher') {
+        weiter = dann;
+        erweitern(fehler);
+      } else {
+        status().textContent = t('syncFehler_' + fehler);
+        knoepfe.forEach(b => { b.disabled = false; });
+      }
+    }
+    if (tun === 'linkKopieren') {
+      try { await navigator.clipboard.writeText(abgleich.link()); status().textContent = '✅ ' + t('syncLinkKopiert'); }
+      catch { status().textContent = t('cfKopierFehler'); }
     }
     if (tun === 'pruefen') {
       const eingabe = d.querySelector('#cfAdresse').value.trim();
@@ -129,8 +169,9 @@
       frage(anlass);
       (window.oeffneDialog || (x => x.showModal()))(d);
     },
-    einrichten() { weiter = abbruch = null; anleitung(); (window.oeffneDialog || (x => x.showModal()))(d); },
+    einrichten(dann) { weiter = dann || null; abbruch = null; anleitung(); (window.oeffneDialog || (x => x.showModal()))(d); },
     code: ladeCode,
+    schalteEin(dann) { weiter = dann || null; abbruch = null; frageAbgleich(); (window.oeffneDialog || (x => x.showModal()))(d); },
     erweitern(fehler, dann) { weiter = dann || null; abbruch = null; erweitern(fehler); (window.oeffneDialog || (x => x.showModal()))(d); },
     // Nie ungefragt koppeln: ein fremder Link könnte sonst die eigenen Daten in ein fremdes Profil ziehen.
     frageKopplung(adresse) {

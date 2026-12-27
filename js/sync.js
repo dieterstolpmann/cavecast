@@ -8,6 +8,16 @@
   const TEILE = ['abos', 'routine', 'einstellungen', 'playlists'];
   const BALD = 5000, SPAETER = 120000;
   let uhr = null, faellig = 0, laufend = null, nochmal = false, uebernimmt = false;
+  // Für den Hinweis oben: nur was in dieser Sitzung bei sichtbarer App schiefging. Ein einzelner Netz-Aussetzer zählt nicht.
+  let stoerung = '', aussetzer = 0;
+  const ruhe = () => { stoerung = ''; aussetzer = 0; };
+  function bewerte(fehler) {
+    if (!fehler || fehler === 'nochNicht') return ruhe();
+    if (document.hidden) return;
+    if (fehler !== 'netz') { stoerung = fehler; return; }
+    if (++aussetzer > 1) stoerung = fehler;
+    plane(aussetzer > 1 ? 60000 : 10000);
+  }
 
   const profil = () => D.einstellungen.abgleich?.profil || '';
   const an = () => !!(profil() && D.einstellungen.vermittler);
@@ -140,8 +150,9 @@
     if (laufend) { nochmal = true; return laufend; }
     clearTimeout(uhr); uhr = null;
     return laufend = einmal()
-      .then(() => { stand.fehler = ''; return true; }, e => {
+      .then(() => { stand.fehler = ''; bewerte(''); return true; }, e => {
         stand.fehler = ['alt', 'speicher', 'schluessel', 'voll', 'netz', 'unlesbar', 'nochNicht'].includes(e.message) ? e.message : 'netz';
+        bewerte(stand.fehler);
         if (stand.fehler === 'nochNicht') plane(30000);
         return false;
       })
@@ -180,6 +191,7 @@
     // neu gekoppelt = das Profil geht vor (0); selbst eingeschaltet = dieses Gerät ist der Anfang.
     for (const k of TEILE) { stand.t[k] = neu ? 0 : Date.now(); stand.sig[k] = abdruck(k); }
     stand.ok = 0; stand.fehler = '';
+    ruhe();
     merke();
     store.sichern('einstellungen');
   }
@@ -203,6 +215,7 @@
 
   function ausschalten() {
     delete D.einstellungen.abgleich;
+    ruhe();
     clearTimeout(uhr); uhr = null;
     store.sichern('einstellungen');
   }
@@ -234,6 +247,7 @@
 
   document.addEventListener('visibilitychange', () => { abgleiche(); });
   addEventListener('online', () => { abgleiche(); });
+  addEventListener('offline', ruhe);
   // Nach dem Anhalten bald abgleichen, damit das andere Gerät die Stelle kennt.
   let lief = false;
   addEventListener('player', () => {
@@ -242,5 +256,5 @@
     lief = laeuft;
   });
 
-  window.abgleich = { an, stand: () => stand, abgleiche, einschalten, ausschalten, link, nimmKopplung };
+  window.abgleich = { an, stand: () => stand, stoerung: () => stoerung, abgleiche, einschalten, ausschalten, link, nimmKopplung };
 })();
