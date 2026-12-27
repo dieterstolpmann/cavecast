@@ -975,6 +975,7 @@
         <label>${esc(t('sprache'))}${wahl('sprache', Object.keys(SPRACHEN), e.sprache, s => SPRACHEN[s]._name)}</label>
         <label>${esc(t('startbildAn'))}<input type="checkbox" data-wahl="startbild"${e.startbild !== false ? ' checked' : ''}></label>
       </div>
+      ${updateKarte()}
       <h2>${esc(t('einstellungen'))}</h2>
       <div class="karte">
         <label>${esc(t('tempo'))}${wahl('tempo', [0.8, 1, 1.2, 1.4, 1.6, 2], e.tempo, w => w + '×')}</label>
@@ -1008,6 +1009,47 @@
         <div class="knoepfe"><button type="button" data-tun="morgen">${esc(t('testMorgen'))}</button><button type="button" data-tun="fake">${esc(t('testFolge'))}</button>
         <button type="button" data-tun="testloeschen">${esc(t('testReset'))}</button><button type="button" data-tun="testaus">${esc(t('testAus'))}</button></div></div>` : ''}
 `;
+  }
+
+  // ---- Android-App: gibt es eine neuere Version? ----
+  // Die APK trägt dieselbe Nummer wie die Web-App (MARKE.version). Die neueste steht im GitHub-Release „android-<Nummer>“.
+  // Gefragt wird nur in der Android-App, höchstens einmal am Tag oder auf Knopfdruck. Der Stand gilt nur für dieses Gerät.
+  const APK = !!window.Capacitor;
+  const APK_LINK = 'https://github.com/dieterstolpmann/cavecast/releases/latest/download/CAVEcast.apk';
+  const APK_API = 'https://api.github.com/repos/dieterstolpmann/cavecast/releases/latest';
+  const EIN_TAG = 24 * 3600 * 1000;
+  const updateLies = () => { try { return JSON.parse(localStorage.getItem('pp.update')) || {}; } catch { return {}; } };
+  const updateMerke = teil => { try { localStorage.setItem('pp.update', JSON.stringify({ ...updateLies(), ...teil })); } catch { /* Speicher voll */ } };
+  function neuer(a, b) {   // „0.11.10“ ist neuer als „0.11.9“
+    const x = a.split('.').map(Number), y = b.split('.').map(Number);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+    return false;
+  }
+  const updateDa = () => { const n = updateLies().neu; return APK && n && neuer(n, MARKE.version) ? n : ''; };
+  async function sucheUpdate(vonHand) {
+    if (!APK || (!vonHand && Date.now() - (updateLies().geprueft || 0) < EIN_TAG)) return;
+    let ok = false;
+    try {
+      const antwort = await fetch(APK_API, { cache: 'no-store' });
+      const nummer = antwort.ok && /^android-(\d+(?:\.\d+)*)$/.exec((await antwort.json()).tag_name)?.[1];
+      if (nummer) { updateMerke({ geprueft: Date.now(), neu: nummer, ...(vonHand ? { spaeter: 0 } : {}) }); ok = true; }
+    } catch { /* ohne Netz: beim nächsten Mal wieder */ }
+    if (vonHand) melde(!ok ? t('updateFehler') : updateDa() ? t('updateDa', { neu: updateDa() }) : t('updateAktuell'));
+    zeichne();
+  }
+  function zeigeUpdateBalken() {
+    const n = updateDa(), zeigen = !!n && Date.now() >= (updateLies().spaeter || 0);
+    $('updatebalken').hidden = !zeigen;
+    if (!zeigen) return;
+    $('updateLaden').textContent = t('updateLaden', { neu: n });
+    $('updateSpaeter').textContent = t('updateSpaeter');
+  }
+  function updateKarte() {
+    if (!APK) return '';
+    const n = updateDa();
+    return `<div class="karte"><strong>${esc(t('updateTitel'))}</strong>
+        <p class="hinweis" id="updateStand">${esc(n ? t('updateDa', { neu: n }) + ' ' + t('updateWie') : t('updateStand', { version: MARKE.version }))}</p>
+        <div class="knoepfe">${n ? `<button type="button" class="haupt" data-tun="updateLaden">${esc(t('updateHolen'))}</button>` : ''}<button type="button" data-tun="updateSuchen">${esc(t('updateSuchen'))}</button></div></div>`;
   }
 
   // ---- Hilfe, Quellen und Lizenzen, weitere Apps ----
@@ -1054,7 +1096,8 @@
         + quelle('https://fyyd.de/', 'fyyd.de', 'quellenFyyd')
         + quelle('https://developers.google.com/cast', 'Google Cast', 'quellenCast')
         + quelle('https://workers.cloudflare.com/', 'Cloudflare Workers', 'quellenCloudflare')
-        + quelle('https://pages.github.com/', 'GitHub Pages', 'quellenPages'))
+        + quelle('https://pages.github.com/', 'GitHub Pages', 'quellenPages')
+        + (APK ? quelle('https://github.com/dieterstolpmann/cavecast/releases', 'GitHub Releases', 'quellenUpdate') : ''))
       + abschnitt('quellenSymboleT', `<p>${esc(t('quellenSymbole'))} ${fremd('https://lucide.dev/', 'Lucide')} (ISC), ${fremd('https://feathericons.com/', 'Feather')} (MIT). ${fremd('THIRD-PARTY-NOTICES.txt', t('quellenTexte'))}</p>`)
       + abschnitt('quellenCodeT', `<p>${esc(t('quellenCode'))} ${fremd('https://github.com/dieterstolpmann/cavecast', 'github.com/dieterstolpmann/cavecast')}</p>`)
       + abschnitt('quellenDatenschutzT', absatz('quellenDatenschutz')));
@@ -1104,6 +1147,7 @@
     $('testbalken').textContent = t('test');
     $('nav').innerHTML = LEISTE.map(([s, wort, bild]) => `<button type="button" data-seite="${s}"${s === seite ? ' aria-current="page"' : ''}>${bild}<span>${esc(t(wort))}</span></button>`).join('');
     zeigeAbgleichBalken();
+    zeigeUpdateBalken();
     zeichneLeiste();
     $('castknopf').classList.toggle('an', cast_.aktiv());
     $('castknopf').setAttribute('aria-label', t('castTitel'));
@@ -1576,6 +1620,9 @@
     else if (tun === 'schliessen') blatt.close();
     else if (tun === 'hilfe') zeigeHilfe();
     else if (tun === 'quellen') zeigeQuellen();
+    else if (tun === 'updateLaden') window.open(APK_LINK, '_blank');
+    else if (tun === 'updateSpaeter') { updateMerke({ spaeter: Date.now() + 3 * EIN_TAG }); zeichne(); }
+    else if (tun === 'updateSuchen') sucheUpdate(true);
     else if (tun === 'version') {
       clearTimeout(tippUhr);
       tippUhr = setTimeout(() => { tipps = 0; }, 2000);
@@ -1910,7 +1957,7 @@
   addEventListener('zeit', zeichneBalken);
   addEventListener('abspiel-fehler', () => melde(t('abspielFehler')));
   addEventListener('speicher-voll', () => melde(t('speicherVoll')));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) aktualisiere(false); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { aktualisiere(false); sucheUpdate(false); } });
 
   // ---- Start ----
   $('appname').textContent = document.title = MARKE.name;
@@ -1922,6 +1969,7 @@
   zeichne();
   raeumeNachgeladeneAuf();
   behalteDaten();
+  sucheUpdate(false);
   aktualisiere(false);
   downloads.bereit.then(zeichne);
   assistent.nimmEinladung().then(ok => { if (ok) { melde(t('cfOk')); aktualisiere(true); } });
