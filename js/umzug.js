@@ -13,6 +13,6 @@
     }
     history.replaceState(history.state, '', location.pathname + location.search);
   } else if (!localStorage.getItem('pp.umzug') && !localStorage.getItem('pp:abos')) {
-    location.replace('https://localhost/offline.html#umzug');
+    location.replace('https://localhost/offline.html'); // genau so, sonst liefert die App die Seite nicht aus
   }
 })();
