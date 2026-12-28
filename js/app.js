@@ -806,8 +806,13 @@
       <button type="button" class="rund haupt" aria-label="${esc(t('weiterhoeren'))}">▶</button></div>`;
   }
 
+  // Nur im Browser löscht „Websitedaten löschen“ alles, die Android-App hat ihren eigenen Speicher. Der Link hilft
+  // danach nur, wenn schon einmal abgeglichen wurde und zuletzt höchstens das Netz fehlte.
+  const abgleichSchuetzt = () => { const s = abgleich.stand(); return abgleich.an() && !!s.ok && (!s.fehler || s.fehler === 'netz'); };
+  const webHinweis = () => window.Capacitor ? '' : `<p class="hinweis" id="webWeg">${esc(abgleichSchuetzt() ? t('webWegAbgleich') : t('webWeg'))}</p>`;
+
   // Ohne Abgleich liegt alles nur auf diesem Gerät: daran erinnern, bis er an ist oder die Erinnerung abgestellt wird.
-  const nurHierKarte = () => abgleich.an() || store.lokal('ohneErinnerung', false) ? '' : `<div class="karte" id="nurHier"><p class="hinweis">${esc(t('nurHier'))}</p>
+  const nurHierKarte = () => abgleich.an() || store.lokal('ohneErinnerung', false) ? '' : `<div class="karte" id="nurHier"><p class="hinweis">${esc(window.Capacitor ? t('nurHier') : t('nurHierWeb'))}</p>
     <div class="knoepfe"><button type="button" class="haupt" data-tun="zumAbgleich">${esc(t('nurHierEin'))}</button><button type="button" data-tun="erinnerungAus">${esc(t('nurHierAus'))}</button></div></div>`;
 
   // Geprüft wird beim Start und bei jedem Abgleich danach. Ohne Netz bleibt die App still.
@@ -996,6 +1001,7 @@
       <div class="karte"><strong>${esc(t('castTitel'))}</strong><p class="hinweis" id="caststand">${esc(t('cast_' + cast_.stand(), { name: cast_.geraet() }))}</p></div>
       <h2>${esc(t('datenUndInfo'))}</h2>
       <div class="karte"><strong>${esc(t('sicherungTitel'))}</strong>
+        ${webHinweis()}
         <p class="hinweis">${esc(t('sicherungText'))}</p>
         <p class="hinweis" id="sicherungStand">${esc(e.letzteSicherung ? t('sicherungZuletzt', { datum: new Date(e.letzteSicherung).toLocaleString(t('_ort'), { dateStyle: 'medium', timeStyle: 'short' }) }) : t('sicherungNie'))}</p>
         ${dauerhaft === null ? '' : `<p class="hinweis" id="datenStand">${esc(t(dauerhaft ? 'datenBleiben' : 'datenKnapp'))}</p>`}
@@ -1085,7 +1091,7 @@
       + abschnitt('hilfeAbosT', absatz('hilfeAbos'))
       + abschnitt('hilfePlayerT', absatz('hilfePlayer'))
       + abschnitt('hilfeUnterwegsT', absatz('hilfeUnterwegs'))
-      + abschnitt('hilfeDatenT', absatz('hilfeDaten')));
+      + abschnitt('hilfeDatenT', absatz('hilfeDaten') + (window.Capacitor ? '' : absatz(abgleichSchuetzt() ? 'webWegAbgleich' : 'webWeg'))));
   }
   const fremd = (adresse, wort) => `<a href="${adresse}" target="_blank" rel="noopener noreferrer">${esc(wort)}</a>`;
   function zeigeQuellen() {
